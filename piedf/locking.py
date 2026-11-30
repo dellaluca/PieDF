@@ -27,25 +27,36 @@ NAME_TEXT = (
 )
 
 
+SIGN_CONFIRM_TEXT = (
+    "Il PDF verrà salvato con la tua firma digitale. Altre persone potranno aggiungere la loro "
+    "firma dopo di te; ogni altra modifica sarà segnalata."
+)
+CERTIFY_TEXT = "Permetti dopo di me solo altre firme e la compilazione dei campi"
+DISCARDED_TEXT = "Le altre firme visive piazzate non verranno salvate."
+
+
 class LockDialog(QDialog):
     """Conferma di «Salva e blocca» con la scelta della marca temporale e, con più certificati
     (#75), la tendina «Firma con: …» (`choices` = (testo, impronta), parte da `selected`)."""
 
+    TITLE, TEXT, BUTTON = "Salva e blocca", CONFIRM_TEXT, "Salva e blocca"
+
     def __init__(self, timestamp: bool, parent=None, choices=(), selected: str | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Salva e blocca")
-        text = QLabel(CONFIRM_TEXT)
+        self.setWindowTitle(self.TITLE)
+        text = QLabel(self.TEXT)
         text.setWordWrap(True)
         self.timestamp_box = QCheckBox(TIMESTAMP_TEXT)
         self.timestamp_box.setChecked(timestamp)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Salva e blocca")
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setText(self.BUTTON)
         buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Annulla")
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout = QVBoxLayout(self)
         layout.addWidget(text)
         layout.addSpacing(6)
+        self._options = layout
         layout.addWidget(self.timestamp_box)
         self.cert_box = QComboBox()
         for label, fp in choices:
@@ -67,6 +78,30 @@ class LockDialog(QDialog):
     def certificate(self) -> str | None:
         """Impronta del certificato scelto; None se non c'era niente da scegliere."""
         return self.cert_box.currentData() if self.cert_box.count() else None
+
+
+class SignDialog(LockDialog):
+    """Conferma di «Firma digitalmente» (#74): come `LockDialog`, più la casella della
+    certificazione con permesso 2 (solo se il documento non ha ancora firme digitali, spenta di
+    default) e la nota sulle altre firme visive piazzate che non si salvano (`discarded`)."""
+
+    TITLE, TEXT, BUTTON = "Firma digitalmente", SIGN_CONFIRM_TEXT, "Firma digitalmente"
+
+    def __init__(self, timestamp: bool, can_certify: bool, discarded: bool = False, parent=None,
+                 choices=(), selected: str | None = None) -> None:
+        super().__init__(timestamp, parent, choices, selected)
+        self.certify_box = QCheckBox(CERTIFY_TEXT)
+        if can_certify:
+            self._options.insertWidget(self._options.indexOf(self.timestamp_box), self.certify_box)
+        else:
+            self.certify_box.hide()
+        if discarded:
+            note = QLabel(DISCARDED_TEXT)
+            note.setWordWrap(True)
+            self._options.insertWidget(1, note)
+
+    def certify(self) -> bool:
+        return self.certify_box.isVisibleTo(self) and self.certify_box.isChecked()
 
 
 class SealNameDialog(QDialog):
@@ -117,13 +152,14 @@ class SealJob(QObject):
 
     def __init__(self, src: str, password: str | None, dest: str, folder, tsa_url: str | None,
                  name: str | None, cert_id: str | None = None, parent=None) -> None:
-        super().__init__(parent)
+        self._setup(dest, sealing.run, (src, password, dest, str(folder), tsa_url, name, cert_id), parent)
+
+    def _setup(self, dest: str, target, args: tuple, parent) -> None:
+        QObject.__init__(self, parent)
         self.dest = dest
         ctx = multiprocessing.get_context("spawn")
         self._results = ctx.Queue()
-        self._process = ctx.Process(
-            target=sealing.run, args=(src, password, dest, str(folder), tsa_url, name, cert_id, self._results), daemon=True,
-        )
+        self._process = ctx.Process(target=target, args=(*args, self._results), daemon=True)
         self._timer = QTimer(self)
         self._timer.setInterval(POLL_MS)
         self._timer.timeout.connect(self._poll)
@@ -167,6 +203,19 @@ class SealJob(QObject):
         self._done = True
         self._timer.stop()
         self.finished.emit(result, message)
+
+
+class SignJob(SealJob):
+    """Firma digitale di approvazione (#74) con `sealing.sign_run` in un processo "spawn"; stessi
+    risultati di `SealJob`. `fields` = valori dei campi da scrivere (solo per i PDF già firmati),
+    `appearance` = `sealing.Appearance` o None."""
+
+    def __init__(self, src: str, password: str | None, dest: str, folder, tsa_url: str | None,
+                 name: str | None, cert_id: str | None, fields: list, appearance, certify: bool,
+                 parent=None) -> None:
+        self._setup(dest, sealing.sign_run,
+                    (src, password, dest, str(folder), tsa_url, name, cert_id, list(fields), appearance, certify),
+                    parent)
 
 
 # Solo per i controlli: secondi di attesa del processo di verifica prima di leggere il file.

@@ -3,7 +3,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from PySide6.QtCore import QDate, QEvent, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QDate, QEvent, QEventLoop, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, QFontDatabase, QIcon, QKeySequence, QPixmap
 from PySide6.QtPrintSupport import QAbstractPrintDialog, QPrintDialog, QPrinter, QPrinterInfo
 from PySide6.QtWidgets import (
@@ -53,7 +53,7 @@ from piedf.annotations import (
 from piedf.document import OpenError, PasswordRequired, PdfDocument, TextBox, open_document
 from piedf.external import open_external
 from piedf.forms import FormValues
-from piedf.locking import LockDialog, SealCheckJob, SealJob, ask_seal_name
+from piedf.locking import LockDialog, SealCheckJob, SealJob, SignDialog, SignJob, ask_seal_name
 from piedf.page_ops import MAIN, PageRef
 from piedf.page_organizer import PageJob, PageOrganizer, open_with_password, run_with_progress
 from piedf.placements import Placements
@@ -61,8 +61,8 @@ from piedf.positions import Positions
 from piedf.printing import NO_PRINT_MESSAGE, PrintJob, PrintOptions, PrintOptionsDialog, can_print, print_source, remove_quietly, selected_pages
 from piedf.renderer import Renderer
 from piedf.sealing import (
-    ALREADY_SIGNED, CHECKING_TEXT, FOREIGN, INTACT, LOCKED_TIP, TIMESTAMP_FAILED, TMP_SUFFIX, TSA_URL, default_name, describe,
-    SignatureInfo, has_signatures, identity_state, seal_dir,
+    ALREADY_SIGNED, CHECKING_TEXT, FOREIGN, INTACT, LOCKED_TIP, TIMESTAMP_FAILED, TMP_SUFFIX, TSA_URL, Appearance,
+    default_name, describe, SignatureInfo, has_signatures, identity_state, seal_dir,
 )
 from piedf.search_bar import SearchBar
 from piedf.sidebar import PAGES_TAB, SIGNATURES_TAB, TOC_TAB, Sidebar
@@ -97,6 +97,12 @@ XFA_MESSAGE = "Questo modulo usa una tecnologia (XFA) che PieDF non supporta: i 
 MAX_HISTORY = 50
 SIDEBAR_WIDTH = 220  # px logici, larghezza del pannello laterale la prima volta
 SAVE_FIRST = "Salva o scarta le modifiche prima di organizzare le pagine."
+# Modalità firma (#74): PDF con firme digitali, non bloccato.
+SIGNED_TIP = "Il documento ha firme digitali: questa modifica le renderebbe non valide"
+SIGNING_TEXT = "Questo documento ha già {}: puoi compilare i campi e aggiungere la tua firma digitale."
+ASK_VISIBLE = ("Vuoi che la firma digitale abbia anche una firma visibile? Piazzala sul documento, "
+               "poi scegli di nuovo Firma digitalmente.")
+CHOOSE_VISIBLE = "Seleziona la firma visiva da collegare alla firma digitale."
 SEAL_BAR_STYLE = "#seal_bar { background: #e8f0fe; border-bottom: 1px solid #c6d4f0; }"
 SEAL_BAR_ALERT = "#seal_bar { background: #fde7e7; border-bottom: 1px solid #f0b4b4; } #seal_bar QLabel { color: #b3261e; }"
 
@@ -144,6 +150,10 @@ class MainWindow(QMainWindow):
         self._seal_job: SealJob | None = None
         # Documento con una firma di certificazione DocMDP 1 (#71): si legge soltanto.
         self._locked = False
+        # Documento con firme digitali, non bloccato (#74): si compilano i campi e si firma
+        # soltanto con Firma digitalmente (`_sign_blocked` disattivate).
+        self._signing = False
+        self._job_ok = False  # l'ultimo sigillo o firma digitale è riuscito (per `_confirm_discard`)
         self._seal_check: SealCheckJob | None = None
         self._gen = 0
         # Cronologia dei link interni: posizioni (pagina, y in punti) come scroll_position.
@@ -235,6 +245,7 @@ class MainWindow(QMainWindow):
         self.act_save = self._action("&Salva", self.save, [QKeySequence.StandardKey.Save])
         self.act_save_as = self._action("Salva &con nome…", self.save_as, ["Ctrl+Shift+S"])
         self.act_lock = self._action("Salva e &blocca…", self.save_and_lock)
+        self.act_sign_digital = self._action("&Firma digitalmente…", self.sign_digitally)
         self.act_print = self._action("S&tampa…", self.print_document, [QKeySequence.StandardKey.Print])
         self.act_close = self._action("&Chiudi", self.close_document, ["Ctrl+W"])
         # StandardKey.Quit non ha una scorciatoia su Windows.
@@ -300,7 +311,7 @@ class MainWindow(QMainWindow):
         self.act_select_all = self._action("Seleziona &tutto", self.select_all_text, [QKeySequence.StandardKey.SelectAll])
 
         self._doc_actions = [
-            self.act_save_as, self.act_lock, self.act_print, self.act_close, self.act_zoom_in, self.act_zoom_out, self.act_actual,
+            self.act_save_as, self.act_lock, self.act_sign_digital, self.act_print, self.act_close, self.act_zoom_in, self.act_zoom_out, self.act_actual,
             self.act_fit_page, self.act_fit_width, self.act_prev, self.act_next, self.act_goto,
             self.act_text, self.act_date, self.act_organize, self.act_rotate_left, self.act_rotate_right,
             self.act_find, self.act_find_next, self.act_find_prev,
@@ -318,6 +329,7 @@ class MainWindow(QMainWindow):
         file_menu.addAction(self.act_save)
         file_menu.addAction(self.act_save_as)
         file_menu.addAction(self.act_lock)
+        file_menu.addAction(self.act_sign_digital)
         file_menu.addSeparator()
         file_menu.addAction(self.act_print)
         file_menu.addSeparator()
@@ -454,9 +466,14 @@ class MainWindow(QMainWindow):
         self._doc_widgets = [self._page_box, self._zoom_box, self.sign_button, self.draw_button]
         # Disattivati con il documento bloccato (#71), con il loro tooltip da rimettere dopo.
         self._lockable = [
-            self.act_save, self.act_lock, self.act_text, self.act_date, self.act_draw, *self.draw_actions.values(),
-            self.act_organize, self.act_merge, self.act_rotate_left, self.act_rotate_right,
+            self.act_save, self.act_lock, self.act_sign_digital, self.act_text, self.act_date, self.act_draw,
+            *self.draw_actions.values(), self.act_organize, self.act_merge, self.act_rotate_left, self.act_rotate_right,
             self._insert_sign_menu.menuAction(), self.sign_button, self.draw_button,
+        ]
+        # Disattivati nella modalità firma (#74): cambierebbero il contenuto firmato.
+        self._sign_blocked = [
+            self.act_save, self.act_lock, self.act_text, self.act_date, self.act_draw, *self.draw_actions.values(),
+            self.act_organize, self.act_merge, self.act_rotate_left, self.act_rotate_right, self.draw_button,
         ]
         # Solo i tooltip impostati apposta: "" rimette quello predefinito (il testo dell'azione).
         self._tips = {
@@ -789,10 +806,18 @@ class MainWindow(QMainWindow):
         self._locked = doc is not None and doc.certified
         self.view.set_read_only(self._locked)
         count = doc.signatures if doc is not None else 0
+        self._signing = count > 0 and not self._locked
+        self.view.set_sign_mode(self._signing)
         self._signatures = []
         self.sidebar.set_signatures_tab(count > 0)
         self._show_signature_count(count)
-        self._show_seal(CHECKING_TEXT if self._locked else None)
+        if self._locked:
+            self._show_seal(CHECKING_TEXT)
+        elif self._signing:
+            what = "1 firma digitale" if count == 1 else f"{count} firme digitali"
+            self._show_seal(SIGNING_TEXT.format(what))
+        else:
+            self._show_seal(None)
         if not self._locked and not count:
             return
         job = SealCheckJob(self._path, self._password, seal_dir(paths.data_dir()), self)
@@ -909,9 +934,10 @@ class MainWindow(QMainWindow):
         self.act_merge.setEnabled(True)
         # Documento bloccato: si legge soltanto (Salva con nome scrive una copia identica).
         for item in self._lockable:
-            if self._locked:
+            signed = self._signing and item in self._sign_blocked
+            if self._locked or signed:
                 item.setEnabled(False)
-            item.setToolTip(LOCKED_TIP if self._locked else self._tips[item])
+            item.setToolTip(LOCKED_TIP if self._locked else SIGNED_TIP if signed else self._tips[item])
         # La vista si ruota solo senza firme, campi, caselle o tratti da salvare e senza strumenti
         # attivi: con la vista ruotata il documento si legge soltanto. Raddrizzarla si può sempre.
         tool = self.view.placing or self.view.text_tool or self.view.draw_tool is not None
@@ -1191,9 +1217,12 @@ class MainWindow(QMainWindow):
     # --- Salvataggio ------------------------------------------------------------------
 
     def save(self) -> bool:
-        """Il primo Salva di un documento chiede il nome, per non sovrascrivere l'originale per sbaglio."""
+        """Il primo Salva di un documento chiede il nome, per non sovrascrivere l'originale per sbaglio.
+        Nella modalità firma (#74) le modifiche si salvano solo con Firma digitalmente."""
         if self._path is None or self._locked:
             return False
+        if self._signing:
+            return self._sign_and_wait()
         if self._save_path is None:
             return self.save_as()
         return self._save_to(self._save_path)
@@ -1201,7 +1230,7 @@ class MainWindow(QMainWindow):
     def save_as(self) -> bool:
         if self._path is None:
             return False
-        if self._locked:
+        if self._locked or self._signing:
             return self._save_copy()
         if self._save_path is not None:
             proposed = self._save_path
@@ -1264,11 +1293,12 @@ class MainWindow(QMainWindow):
         return True
 
     def _save_copy(self) -> bool:
-        """Salva con nome di un documento bloccato: copia del file byte per byte, sigillo intatto
-        (niente `save_with_signatures`). Il documento aperto resta quello."""
+        """Salva con nome di un documento bloccato o con firme digitali (#74): copia del file byte
+        per byte, firme intatte (niente `save_with_signatures`). Il documento aperto resta quello."""
         src = Path(self._path)
         proposed = str(src.with_name(f"{src.stem}_copia.pdf"))
-        dest, _ = QFileDialog.getSaveFileName(self, "Salva una copia del PDF bloccato", proposed, "Documenti PDF (*.pdf)")
+        title = "Salva una copia del PDF bloccato" if self._locked else "Salva una copia del PDF firmato"
+        dest, _ = QFileDialog.getSaveFileName(self, title, proposed, "Documenti PDF (*.pdf)")
         if not dest:
             return False
         if not Path(dest).suffix:
@@ -1335,13 +1365,7 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Salva e blocca", ALREADY_SIGNED)
             return False
 
-        # Con certificati importati (#75) si sceglie con quale firmare; cryptography si carica
-        # solo in quel caso, per leggerne i nomi.
-        folder = seal_dir(paths.data_dir())
-        cert_id = certificates.resolve(folder, self._settings.value(DEFAULT_KEY, "", type=str))
-        choices = []
-        if certificates.imported_fingerprints(folder):
-            choices = [(info.label, info.fingerprint) for info in certificates.entries(folder)]
+        folder, cert_id, choices = self._certificate_choices()
         dialog = LockDialog(self._settings.value("lock/timestamp", False, type=bool), self, choices, cert_id)
         accepted = dialog.exec() == QDialog.DialogCode.Accepted
         timestamp = dialog.timestamp()
@@ -1350,30 +1374,9 @@ class MainWindow(QMainWindow):
         if not accepted:
             return False
         self._settings.setValue("lock/timestamp", timestamp)
-
-        name = None
-        if cert_id is not None and cert_id != certificates.personal_fingerprint(folder):
-            if certificates.key_state(folder, cert_id) == "foreign":
-                info = next((i for i in certificates.entries(folder) if i.fingerprint == cert_id), None)
-                QMessageBox.warning(self, "Salva e blocca", certificates.IMPORTED_FOREIGN.format(
-                    name=info.name if info else ""))
-                return False
-        else:
-            cert_id = None  # il sigillo personale (anche da creare)
-            state = identity_state(folder)
-            if state == "foreign":
-                answer = ask_foreign(self)
-                if answer == "import":
-                    import_certificate(self, folder, self._settings)
-                    state = identity_state(folder)
-                    if state != "ok":
-                        return False
-                elif answer != "new":
-                    return False
-            if state != "ok":
-                name = ask_seal_name(self, default_name())
-                if name is None:
-                    return False
+        ready, cert_id, name = self._signer_ready(folder, cert_id, "Salva e blocca")
+        if not ready:
+            return False
 
         src = Path(self._shown_path())
         proposed = str(src.with_name(f"{src.stem}_bloccato.pdf"))
@@ -1384,6 +1387,45 @@ class MainWindow(QMainWindow):
         if not Path(dest).suffix:
             dest += ".pdf"
         return self._lock_to(os.path.abspath(dest), TSA_URL if timestamp else None, name, cert_id)
+
+    def _certificate_choices(self) -> tuple[Path, str | None, list[tuple[str, str]]]:
+        """(cartella del sigillo, certificato predefinito, scelte della tendina «Firma con»). Con
+        certificati importati (#75) si sceglie con quale firmare; cryptography si carica solo in
+        quel caso, per leggerne i nomi."""
+        folder = seal_dir(paths.data_dir())
+        cert_id = certificates.resolve(folder, self._settings.value(DEFAULT_KEY, "", type=str))
+        choices = []
+        if certificates.imported_fingerprints(folder):
+            choices = [(info.label, info.fingerprint) for info in certificates.entries(folder)]
+        return folder, cert_id, choices
+
+    def _signer_ready(self, folder: Path, cert_id: str | None, title: str) -> tuple[bool, str | None, str | None]:
+        """(si può firmare, certificato, nome del sigillo da creare). Un certificato importato
+        deve avere la chiave decifrabile qui; il sigillo personale si crea al primo uso (nome) e
+        se è «di un altro PC» si chiede se crearne uno nuovo o importarlo."""
+        name = None
+        if cert_id is not None and cert_id != certificates.personal_fingerprint(folder):
+            if certificates.key_state(folder, cert_id) == "foreign":
+                info = next((i for i in certificates.entries(folder) if i.fingerprint == cert_id), None)
+                QMessageBox.warning(self, title, certificates.IMPORTED_FOREIGN.format(
+                    name=info.name if info else ""))
+                return False, None, None
+            return True, cert_id, None
+        state = identity_state(folder)
+        if state == "foreign":
+            answer = ask_foreign(self)
+            if answer == "import":
+                import_certificate(self, folder, self._settings)
+                state = identity_state(folder)
+                if state != "ok":
+                    return False, None, None
+            elif answer != "new":
+                return False, None, None
+        if state != "ok":
+            name = ask_seal_name(self, default_name())
+            if name is None:
+                return False, None, None
+        return True, None, name  # il sigillo personale
 
     def _lock_to(self, dest: str, tsa_url: str | None, name: str | None, cert_id: str | None = None) -> bool:
         """Scrive le modifiche in un temporaneo (come la stampa) e lo fa sigillare in `dest`
@@ -1410,17 +1452,29 @@ class MainWindow(QMainWindow):
             return False
 
         job = SealJob(source, password, dest, seal_dir(paths.data_dir()), tsa_url, name, cert_id, self)
+        self._run_job(job, dest, temp, overwrite, "Salva e blocca", "Blocco del PDF…", "Salvato e bloccato in",
+                      "Blocco non riuscito", "Blocca senza", "Blocco annullato",
+                      lambda tsa, new_name, cert: self._lock_to(dest, tsa, new_name, cert), tsa_url, cert_id)
+        return True
+
+    def _run_job(self, job, dest: str, temp: str | None, overwrite: bool, title: str, busy: str, done: str,
+                 failed: str, without: str, cancelled: str, retry, tsa_url: str | None, cert_id: str | None) -> None:
+        """Avvia il processo del sigillo o della firma (`SealJob` / `SignJob`) con il dialog
+        modale «…» e Annulla; alla fine riapre `dest` come dopo Salva. `retry(tsa_url, nome,
+        certificato)` riprova dopo una domanda (marca temporale, sigillo di un altro PC)."""
+        src, password = self._path, self._password
         self._seal_job = job
+        self._job_ok = False
         gen = self._gen
-        progress = QProgressDialog("Blocco del PDF…", "Annulla", 0, 0, self)
-        progress.setWindowTitle("Salva e blocca")
+        progress = QProgressDialog(busy, "Annulla", 0, 0, self)
+        progress.setWindowTitle(title)
         progress.setWindowModality(Qt.WindowModality.WindowModal)
         progress.setAutoClose(False)
         progress.setAutoReset(False)
-        progress.setMinimumDuration(0)  # subito modale: niente modifiche al documento mentre si sigilla
+        progress.setMinimumDuration(0)  # subito modale: niente modifiche al documento durante il processo
         progress.canceled.connect(job.cancel)
         QApplication.setOverrideCursor(Qt.CursorShape.BusyCursor)
-        self.statusBar().showMessage("Blocco del PDF…")
+        self.statusBar().showMessage(busy)
 
         def on_finished(result: str, message: str) -> None:
             progress.canceled.disconnect(job.cancel)
@@ -1434,36 +1488,170 @@ class MainWindow(QMainWindow):
                 remove_quietly(temp)
             if result == "done" and gen == self._gen:
                 if self._reopen_saved(dest, password):
-                    self._save_path = None  # Salva su un file bloccato romperebbe il sigillo: si richiede il nome
-                    self.statusBar().showMessage(f"Salvato e bloccato in {Path(dest).name}", 10000)
+                    self._job_ok = True
+                    self._save_path = None  # Salva sul file firmato romperebbe le firme: si richiede il nome
+                    self.statusBar().showMessage(f"{done} {Path(dest).name}", 10000)
                 return
             if overwrite and gen == self._gen:
                 self._renderer.open(self._gen, src, password)
                 self.view.reload()
             if result == "timestamp":
-                if self._ask("Marca temporale", message, "Blocca senza"):
-                    self._lock_to(dest, None, None, cert_id)
+                if self._ask("Marca temporale", message, without):
+                    retry(None, None, cert_id)
             elif result == "foreign":
                 answer = ask_foreign(self)
                 if answer == "new":
                     new_name = ask_seal_name(self, default_name())
                     if new_name is not None:
-                        self._lock_to(dest, tsa_url, new_name)
+                        retry(tsa_url, new_name, None)
                 elif answer == "import":
                     folder = seal_dir(paths.data_dir())
                     import_certificate(self, folder, self._settings)
                     if identity_state(folder) == "ok":
-                        self._lock_to(dest, tsa_url, None)
+                        retry(tsa_url, None, None)
             elif result == "signed":
-                QMessageBox.warning(self, "Salva e blocca", message)
+                QMessageBox.warning(self, title, message)
             elif result:
-                QMessageBox.critical(self, "Blocco non riuscito", message)
+                QMessageBox.critical(self, failed, message)
             else:
-                self.statusBar().showMessage("Blocco annullato", 10000)
+                self.statusBar().showMessage(cancelled, 10000)
 
         job.finished.connect(on_finished)
         job.start()
+
+    # --- Firma digitalmente (#74) -----------------------------------------------------
+
+    def sign_digitally(self) -> bool:
+        """Firma digitale di approvazione che lascia firmare altri dopo. La firma visiva piazzata
+        (la selezionata, o l'unica) diventa l'aspetto del campo firma. False se non si parte."""
+        if self._path is None or self._seal_job is not None or self._locked:
+            return False
+        self.view.commit_editor()
+        self.view.cancel_copy()  # il processo della copia tiene aperto il file
+        self.view.cancel_placing()
+        try:
+            signed = has_signatures(self._path, self._password)
+        except Exception as e:
+            QMessageBox.critical(self, "Firma non riuscita", f"Impossibile rileggere il documento.\n\nDettagli: {e}")
+            return False
+        items = list(self.placements.items)
+        chosen = self.placements.selected if self.placements.selected in items else None
+        if chosen is None and len(items) == 1:
+            chosen = items[0]
+        if chosen is None and items:
+            QMessageBox.information(self, "Firma digitalmente", CHOOSE_VISIBLE)
+            return False
+        if chosen is None:
+            Button = QMessageBox.StandardButton
+            box = QMessageBox(QMessageBox.Icon.Question, "Firma digitalmente", ASK_VISIBLE,
+                              Button.Yes | Button.No | Button.Cancel, self)
+            box.button(Button.Yes).setText("Piazza la firma")
+            box.button(Button.No).setText("Firma senza firma visibile")
+            box.button(Button.Cancel).setText("Annulla")
+            box.setDefaultButton(Button.Yes)
+            answer = box.exec()
+            if answer == Button.Yes:
+                self._place_default_signature()
+                return False
+            if answer != Button.No:
+                return False
+
+        folder, cert_id, choices = self._certificate_choices()
+        dialog = SignDialog(self._settings.value("lock/timestamp", False, type=bool), not signed,
+                            signed and len(items) > 1, self, choices, cert_id)
+        accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        timestamp, certify = dialog.timestamp(), dialog.certify()
+        cert_id = dialog.certificate() or cert_id
+        dialog.deleteLater()
+        if not accepted:
+            return False
+        self._settings.setValue("lock/timestamp", timestamp)
+        ready, cert_id, name = self._signer_ready(folder, cert_id, "Firma digitalmente")
+        if not ready:
+            return False
+
+        src = Path(self._shown_path())
+        proposed = str(src.with_name(f"{src.stem}_firmato.pdf"))
+        # Il dialog chiede già la conferma se il file esiste.
+        dest, _ = QFileDialog.getSaveFileName(self, "Firma digitalmente il PDF", proposed, "Documenti PDF (*.pdf)")
+        if not dest:
+            return False
+        if not Path(dest).suffix:
+            dest += ".pdf"
+        return self._sign_to(os.path.abspath(dest), TSA_URL if timestamp else None, name, cert_id, chosen, certify)
+
+    def _sign_to(self, dest: str, tsa_url: str | None, name: str | None, cert_id: str | None,
+                 chosen, certify: bool) -> bool:
+        """PDF senza firme digitali: le modifiche (tranne la firma visiva scelta) in un temporaneo
+        come per Salva e blocca. PDF già firmato: il file com'è, con i valori dei campi da
+        scrivere in modo incremental (le altre firme piazzate non si salvano). Poi `SignJob`."""
+        password = self._password
+        appearance = None
+        if chosen is not None:
+            path = chosen.image_path
+            try:
+                png = path.read_bytes() if path.exists() else self.placements.missing_pngs()[path]
+            except (OSError, KeyError):
+                QMessageBox.critical(self, "Firma non riuscita", f"L'immagine della firma «{path.name}» non esiste più.")
+                return False
+            rect = chosen.rect
+            appearance = Appearance(png, chosen.page, (rect.left(), rect.top(), rect.right(), rect.bottom()))
+        try:
+            signed = has_signatures(self._path, password)
+        except Exception as e:
+            QMessageBox.critical(self, "Firma non riuscita", f"Impossibile rileggere il documento.\n\nDettagli: {e}")
+            return False
+        if signed:
+            source, temp, fields = self._path, None, self.forms.changed()
+        else:
+            others = [p for p in self.placements.items if p is not chosen]
+            try:
+                source, temp = print_source(
+                    self._path, password, others, self.placements.missing_pngs(),
+                    self.forms.changed(), self.annotations.pending(), prefix="piedf-firma-",
+                )
+            except SaveError as e:
+                QMessageBox.critical(self, "Firma non riuscita", str(e))
+                return False
+            fields = []
+        src = self._path
+        overwrite = os.path.normcase(dest) == os.path.normcase(src)
+        # Il processo di render tiene aperto il file: va rilasciato prima di sovrascriverlo.
+        if overwrite and not self._renderer.close(self._gen, wait=True):
+            self._renderer.open(self._gen, src, password)
+            if temp:
+                remove_quietly(temp)
+            QMessageBox.critical(self, "Firma non riuscita", "Il documento è ancora in uso, riprova.")
+            return False
+        job = SignJob(source, password, dest, seal_dir(paths.data_dir()), tsa_url, name, cert_id,
+                      fields, appearance, certify, self)
+        self._run_job(job, dest, temp, overwrite, "Firma digitalmente", "Firma del PDF…", "Firmato digitalmente in",
+                      "Firma non riuscita", "Firma senza", "Firma annullata",
+                      lambda tsa, new_name, cert: self._sign_to(dest, tsa, new_name, cert, chosen, certify),
+                      tsa_url, cert_id)
         return True
+
+    def _sign_and_wait(self) -> bool:
+        """«Salva» nella modalità firma (anche dalla domanda Salva/Scarta): Firma digitalmente,
+        aspettando la fine del processo. True se il documento è stato firmato."""
+        if not self.sign_digitally():
+            return False
+        loop = QEventLoop()
+        timer = QTimer()
+        timer.setInterval(30)
+        timer.timeout.connect(lambda: loop.quit() if self._seal_job is None else None)
+        timer.start()
+        loop.exec()
+        timer.stop()
+        return self._job_ok
+
+    def _place_default_signature(self) -> None:
+        """«Piazza la firma»: la prima firma salvata, oppure il dialog per crearne una."""
+        signatures = self.signatures.list(Kind.SIGNATURE)
+        if signatures:
+            self.place_signature(signatures[0])
+        else:
+            self._create_and_place(Kind.SIGNATURE)
 
     # --- Stampa -----------------------------------------------------------------------
 
@@ -1598,7 +1786,7 @@ class MainWindow(QMainWindow):
 
     def organize_pages(self, files: list[tuple[str, PdfDocument]] = ()) -> None:
         """Apre "Organizza pagine"; i `files` (Unisci PDF) si aggiungono in fondo."""
-        if self._page_job is not None or self._locked or not self._ensure_saved():
+        if self._page_job is not None or self._locked or self._signing or not self._ensure_saved():
             return
         self.view.cancel_placing()
         dialog = PageOrganizer(self._path, self._password, self.view.page_sizes, self._shown_path(), self)
@@ -1619,7 +1807,7 @@ class MainWindow(QMainWindow):
             if not self.open_file(paths[0]):
                 return
             paths = paths[1:]
-        elif self._locked or not self._ensure_saved():
+        elif self._locked or self._signing or not self._ensure_saved():
             return
         files = []
         for path in paths:
@@ -1630,7 +1818,7 @@ class MainWindow(QMainWindow):
             self.organize_pages(files)
 
     def rotate_current(self, delta: int) -> None:
-        if self._page_job is not None or self._locked or not self._ensure_saved():
+        if self._page_job is not None or self._locked or self._signing or not self._ensure_saved():
             return
         current = self.view.current_page
         refs = [PageRef(MAIN, i, size, delta % 360 if i == current else 0) for i, size in enumerate(self.view.page_sizes)]

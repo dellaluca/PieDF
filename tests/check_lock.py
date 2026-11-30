@@ -879,13 +879,16 @@ def main():
           bar() == sealing.INVALID_TEXT, str(bar()))
     locking.CHECK_DELAY = 0.0
 
-    # --- 5. Firma di approvazione normale: niente barra, modificabile ---
+    # --- 5. Firma di approvazione normale: non bloccato, modalità firma (#74) ---
     w.open_file(str(signed))
-    checking = w.seal_bar.isVisible()
-    wait_seal()  # la verifica parte per la scheda Firme (#73), la barra resta nascosta
-    check("#71 5. firma di approvazione: niente barra del sigillo (né durante né dopo la verifica)",
-          not checking and w.seal_bar.isHidden() and not w._locked, str(bar()))
-    check("#71 5. resta modificabile come oggi", w.act_text.isEnabled() and w.act_draw.isEnabled() and not v.read_only)
+    shown = bar()
+    wait_seal()  # la verifica parte per la scheda Firme (#73), la barra non cambia
+    signing_text = "Questo documento ha già 1 firma digitale: puoi compilare i campi e aggiungere la tua firma digitale."
+    check("#71/#74 5. firma di approvazione: niente stato del sigillo, la barra dice «Questo documento ha già 1 firma digitale…»",
+          shown == signing_text and bar() == signing_text and not alert() and not w._locked, str(bar()))
+    check("#71/#74 5. non in sola lettura: modalità firma (Testo e Disegna disattivati, Inserisci firma no)",
+          not v.read_only and w._signing and not w.act_text.isEnabled() and not w.act_draw.isEnabled()
+          and w._insert_sign_menu.menuAction().isEnabled())
     check("#71 5. seal_status: nessuna certificazione = None",
           sealing.seal_status(str(signed)) is None and sealing.seal_status(str(PDFS / "semplice.pdf")) is None)
 
