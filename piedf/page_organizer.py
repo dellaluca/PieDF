@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
 
 from piedf import page_ops, render_worker
 from piedf.document import OpenError, PasswordRequired, PdfDocument, open_document
+from piedf.i18n import ntr, tr
 from piedf.page_ops import BLANK, MAIN, PageRef
 
 THUMB = 140  # lato massimo della miniatura, in pixel
@@ -45,7 +46,7 @@ AHEAD = 12  # miniature da preparare oltre quelle visibili
 QUIT_TIMEOUT = 3.0  # secondi concessi al processo delle miniature per uscire da solo
 INSERTED = QColor("#f9a825")  # cornice delle pagine aggiunte nella finestra
 PAGE_BORDER = QColor("#9e9e9e")
-PDF_FILTER = "Documenti PDF (*.pdf)"
+PDF_FILTER = tr("PDF documents (*.pdf)")
 
 
 def open_with_password(parent, path: str) -> PdfDocument | None:
@@ -56,13 +57,13 @@ def open_with_password(parent, path: str) -> PdfDocument | None:
         try:
             return open_document(path, password)
         except PasswordRequired as e:
-            prompt = "Password errata, riprova:" if e.wrong else f"«{name}» è protetto da password:"
-            password, ok = QInputDialog.getText(parent, "Documento protetto", prompt, QLineEdit.EchoMode.Password)
+            prompt = tr("Wrong password, try again:") if e.wrong else tr("“{name}” is password protected:", name=name)
+            password, ok = QInputDialog.getText(parent, tr("Protected Document"), prompt, QLineEdit.EchoMode.Password)
             if not ok:
                 return None
         except OpenError as e:
             QMessageBox.critical(
-                parent, "Impossibile aprire il file", f"PieDF non riesce ad aprire «{name}».\n\nDettagli: {e}"
+                parent, tr("Unable to Open the File"), tr("PieDF cannot open “{name}”.\n\nDetails: {error}", name=name, error=e)
             )
             return None
 
@@ -108,7 +109,7 @@ class PageJob(QObject):
                 msg = self._results.get_nowait()
             except queue.Empty:
                 if not self._process.is_alive():
-                    self._finish(None, "Il processo si è interrotto durante la modifica delle pagine.")
+                    self._finish(None, tr("The process stopped while editing the pages."))
                 return
             if msg[0] == "progress":
                 self.progress.emit(msg[1], msg[2])
@@ -125,8 +126,8 @@ class PageJob(QObject):
 
 def run_with_progress(parent, job: PageJob, text: str, on_done) -> None:
     """Avvia `job` con un dialog di avanzamento modale; `on_done(doc, errore)` alla fine."""
-    progress = QProgressDialog(text, "Annulla", 0, 0, parent)
-    progress.setWindowTitle("Pagine")
+    progress = QProgressDialog(text, tr("Cancel"), 0, 0, parent)
+    progress.setWindowTitle(tr("Pages"))
     progress.setWindowModality(Qt.WindowModality.WindowModal)
     progress.setAutoClose(False)
     progress.setAutoReset(False)
@@ -177,10 +178,10 @@ class PageModel(QAbstractListModel):
 
     def tooltip(self, ref: PageRef) -> str:
         if ref.source == BLANK:
-            return "Pagina vuota"
+            return tr("Blank page")
         if ref.source == MAIN:
-            return f"Pagina {ref.page + 1} del documento"
-        return f"Pagina {ref.page + 1} di «{self.names.get(ref.source, '')}»"
+            return tr("Page {page} of the document", page=ref.page + 1)
+        return tr("Page {page} of “{name}”", page=ref.page + 1, name=self.names.get(ref.source, ''))
 
     def pixmap(self, ref: PageRef) -> QPixmap | None:
         """Miniatura già ruotata; None se non è ancora arrivata (o è una pagina vuota)."""
@@ -414,7 +415,7 @@ class PageOrganizer(QDialog):
     def __init__(self, path: str, password: str | None, page_sizes, shown_path: str, parent=None) -> None:
         super().__init__(parent)
         self._shown = Path(shown_path)
-        self.setWindowTitle(f"Organizza pagine – {self._shown.name}")
+        self.setWindowTitle(tr("Organize Pages – {name}", name=self._shown.name))
         self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint, True)
         self.sources: list[tuple[str, str | None]] = [(path, password)]
         self._original = [PageRef(MAIN, i, tuple(size)) for i, size in enumerate(page_sizes)]
@@ -463,10 +464,10 @@ class PageOrganizer(QDialog):
         self.info = QLabel()
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Apply | QDialogButtonBox.StandardButton.Cancel)
         self.apply_button = buttons.button(QDialogButtonBox.StandardButton.Apply)
-        self.apply_button.setText("Applica")
+        self.apply_button.setText(tr("Apply"))
         self.apply_button.setDefault(True)
         self.apply_button.clicked.connect(self.accept)
-        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Annulla")
+        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(tr("Cancel"))
         buttons.rejected.connect(self.reject)
         bottom = QHBoxLayout()
         bottom.addWidget(self.info)
@@ -493,18 +494,18 @@ class PageOrganizer(QDialog):
         return action
 
     def _build_actions(self) -> None:
-        self.act_undo = self.undo_stack.createUndoAction(self, "Annulla")
+        self.act_undo = self.undo_stack.createUndoAction(self, tr("Undo"))
         self.act_undo.setShortcuts([QKeySequence("Ctrl+Z")])
-        self.act_redo = self.undo_stack.createRedoAction(self, "Ripeti")
+        self.act_redo = self.undo_stack.createRedoAction(self, tr("Redo"))
         self.act_redo.setShortcuts([QKeySequence("Ctrl+Y"), QKeySequence("Ctrl+Shift+Z")])
         self.addAction(self.act_undo)
         self.addAction(self.act_redo)
-        self.act_rotate_left = self._action("Ruota a sinistra", lambda: self.rotate_selected(-90), ["Ctrl+["])
-        self.act_rotate_right = self._action("Ruota a destra", lambda: self.rotate_selected(90), ["Ctrl+]"])
-        self.act_delete = self._action("Elimina", self.delete_selected, [QKeySequence.StandardKey.Delete])
-        self.act_insert_file = self._action("Inserisci da file…", self.choose_insert_file)
-        self.act_insert_blank = self._action("Inserisci pagina vuota", self.insert_blank)
-        self.act_extract = self._action("Estrai in un nuovo PDF…", self.choose_extract)
+        self.act_rotate_left = self._action(tr("Rotate Left"), lambda: self.rotate_selected(-90), ["Ctrl+["])
+        self.act_rotate_right = self._action(tr("Rotate Right"), lambda: self.rotate_selected(90), ["Ctrl+]"])
+        self.act_delete = self._action(tr("Delete"), self.delete_selected, [QKeySequence.StandardKey.Delete])
+        self.act_insert_file = self._action(tr("Insert from File…"), self.choose_insert_file)
+        self.act_insert_blank = self._action(tr("Insert Blank Page"), self.insert_blank)
+        self.act_extract = self._action(tr("Extract to a New PDF…"), self.choose_extract)
 
     def _context_menu(self, pos: QPoint) -> None:
         index = self.grid.indexAt(pos)
@@ -527,8 +528,10 @@ class PageOrganizer(QDialog):
         self.act_rotate_right.setEnabled(has)
         self.act_delete.setEnabled(has and len(rows) < count)  # almeno una pagina deve restare
         self.act_extract.setEnabled(has)
-        selected = f" · {len(rows)} selezionate" if len(rows) > 1 else (" · 1 selezionata" if rows else "")
-        self.info.setText(f"{count} pagine{selected}")
+        pages = ntr("{n} page", "{n} pages", count)
+        if rows:
+            pages = tr("{pages} · {selected}", pages=pages, selected=ntr("{n} selected", "{n} selected", len(rows)))
+        self.info.setText(pages)
 
     @property
     def refs(self) -> list[PageRef]:
@@ -574,7 +577,7 @@ class PageOrganizer(QDialog):
         for row in rows:
             r = new[row]
             new[row] = PageRef(r.source, r.page, r.size, (r.rotate + delta) % 360)
-        self._push(new, rows, "rotazione")
+        self._push(new, rows, tr("rotate"))
 
     def delete_selected(self) -> None:
         rows = self.selected_rows()
@@ -582,7 +585,7 @@ class PageOrganizer(QDialog):
             return
         gone = set(rows)
         new = [r for i, r in enumerate(self.model.refs) if i not in gone]
-        self._push(new, [min(rows[0], len(new) - 1)], "eliminazione")
+        self._push(new, [min(rows[0], len(new) - 1)], tr("delete"))
 
     def move_selected(self, target: int) -> None:
         """Sposta le pagine selezionate prima della riga `target` (contata prima dello spostamento)."""
@@ -596,21 +599,21 @@ class PageOrganizer(QDialog):
         new = rest[:at] + moving + rest[at:]
         if new == self.model.refs:
             return
-        self._push(new, list(range(at, at + len(moving))), "spostamento")
+        self._push(new, list(range(at, at + len(moving))), tr("move"))
 
     def _insert_at(self) -> int:
         rows = self.selected_rows()
         return rows[-1] + 1 if rows else len(self.model.refs)
 
-    def insert_refs(self, refs: list[PageRef], at: int | None = None, text: str = "inserimento") -> None:
+    def insert_refs(self, refs: list[PageRef], at: int | None = None, text: str | None = None) -> None:
         at = self._insert_at() if at is None else at
         new = self.model.refs[:at] + refs + self.model.refs[at:]
-        self._push(new, list(range(at, at + len(refs))), text)
+        self._push(new, list(range(at, at + len(refs))), text or tr("insert"))
 
     def insert_blank(self) -> None:
         rows = self.selected_rows()
         like = self.model.refs[rows[-1] if rows else -1]
-        self.insert_refs([PageRef(BLANK, -1, like.shown_size)], text="pagina vuota")
+        self.insert_refs([PageRef(BLANK, -1, like.shown_size)], text=tr("blank page"))
 
     def add_document(self, path: str, doc: PdfDocument, at: int | None = None) -> None:
         """Inserisce tutte le pagine di un file già aperto (password nota) dopo la selezione o in `at`."""
@@ -621,7 +624,7 @@ class PageOrganizer(QDialog):
         self.insert_refs([PageRef(sid, i, tuple(size)) for i, size in enumerate(doc.page_sizes)], at)
 
     def choose_insert_file(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "Inserisci pagine da", str(self._shown.parent), PDF_FILTER)
+        path, _ = QFileDialog.getOpenFileName(self, tr("Insert Pages From"), str(self._shown.parent), PDF_FILTER)
         if not path:
             return
         doc = open_with_password(self, path)
@@ -635,7 +638,7 @@ class PageOrganizer(QDialog):
         if not rows or self._job is not None:
             return
         proposed = str(self._shown.with_name(f"{self._shown.stem}_estratto.pdf"))
-        dest, _ = QFileDialog.getSaveFileName(self, "Estrai in un nuovo PDF", proposed, PDF_FILTER)
+        dest, _ = QFileDialog.getSaveFileName(self, tr("Extract to a New PDF"), proposed, PDF_FILTER)
         if not dest:
             return
         if not Path(dest).suffix:
@@ -646,7 +649,7 @@ class PageOrganizer(QDialog):
         """Scrive le pagine `rows` (come sono adesso, ruotate comprese) in `dest`; la finestra resta aperta."""
         key = os.path.normcase(dest)
         if any(os.path.normcase(os.path.abspath(p)) == key for p, _ in self.sources):
-            QMessageBox.warning(self, "Estrai", "Scegli un file diverso da quelli usati in questa finestra.")
+            QMessageBox.warning(self, tr("Extract"), tr("Choose a file other than those used in this window."))
             return
         refs = [self.model.refs[r] for r in rows]
         self._job = PageJob(self.sources, refs, dest, self.sources[MAIN][1], self)
@@ -654,12 +657,12 @@ class PageOrganizer(QDialog):
         def done(doc, error: str) -> None:
             self._job = None
             if error:
-                QMessageBox.critical(self, "Estrazione non riuscita", error)
+                QMessageBox.critical(self, tr("Extraction Failed"), error)
             elif doc is not None:
                 n = len(refs)
-                self.info.setText(f"{'Estratta 1 pagina' if n == 1 else f'Estratte {n} pagine'} in {Path(dest).name}")
+                self.info.setText(ntr("Extracted {n} page to {name}", "Extracted {n} pages to {name}", n, name=Path(dest).name))
 
-        run_with_progress(self, self._job, "Estrazione delle pagine…", done)
+        run_with_progress(self, self._job, tr("Extracting pages…"), done)
 
     # --- Miniature --------------------------------------------------------------------
 

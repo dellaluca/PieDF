@@ -1,3 +1,4 @@
+import os
 """Controllo end-to-end del viewer (#2) sui PDF di tests/make_test_pdfs.py.
 
     python tests/make_test_pdfs.py
@@ -8,6 +9,9 @@ import sys, time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+# The checks look for the Italian interface texts (#65): fixed language, inherited by the
+# child processes and by the exe.
+os.environ.setdefault("PIEDF_LANG", "it")
 
 S = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).parent / "out"
 PDFS = S / "pdfs"

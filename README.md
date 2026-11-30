@@ -2,82 +2,83 @@
 
 # PieDF
 
-Lettore PDF leggero e portatile per Windows 10 e 11. Apri, leggi, cerca e stampa i tuoi PDF, compila i moduli e firma i documenti con la tua firma, senza installare niente. Gratuito e libero.
+A lightweight, portable PDF reader for Windows 10 and 11. Open, read, search and print your PDFs, fill in forms and sign documents with your own signature, without installing anything. Free and open source.
 
-![PieDF con un documento aperto e il pannello delle pagine](docs/img/lettura.png)
+![PieDF with a document open and the pages panel](docs/img/lettura.png)
 
-> **English** — PieDF is a lightweight, portable PDF reader for Windows 10/11. It opens, searches and prints PDFs, fills in PDF forms, lets you sign documents with a drawn, typed or image signature, adds editable text boxes and freehand drawings, reorganizes pages (reorder, rotate, insert, extract, delete) and can seal a signed PDF with a personal digital seal so that later changes are detected. No installer: unzip and run `PieDF.exe`; to uninstall, delete the folder. Free software under the [AGPL-3.0](LICENSE). The ready-to-use build will be available as a paid download; the source code is free and you can build it yourself ([docs/sviluppo.md](docs/sviluppo.md)).
+## What it does
 
-## Cosa fa
+- **Read**: continuous scrolling, zoom, a side panel with page thumbnails and the document's table of contents, clickable links. Every file reopens at the page where you left it.
+- **Search and copy**: find a word in the whole document and select text to copy it.
+- **Sign**: create your signature (or initials) by drawing it, typing it in a handwriting font or from a photo, and put it where it's needed. Signatures are kept for next time, and from "My Signatures" you can import those of another PieDF folder.
+- **Fill in forms**: text fields, checkboxes and choices of PDF forms.
+- **Write and draw**: add text boxes (with the fonts installed on your PC: the PDF looks the same where that font is missing), the date, freehand strokes and highlights, still editable after saving.
+- **Organize pages**: reorder, rotate and delete pages, insert pages from other PDFs and extract some of them into a new file.
+- **Save and lock**: seal the signed PDF with a personal digital seal, so any later change made with another program is reported by whoever checks the signatures. On request it adds a trusted date (timestamp).
+- **Sign digitally, even several people**: File › Sign Digitally… adds your digital signature and the visual signature you placed, letting others sign after you. Whoever receives the signed PDF can fill in the fields, place their signature and sign digitally in turn: the earlier signatures stay valid. On a PDF with digital signatures every other change is disabled, because it would invalidate them. The first signer can also allow only other signatures and form filling after them.
+- **Certificates**: from Tools › Certificates… make a backup of the personal seal (protected by a password) to move it to another PC, or import a .p12/.pfx certificate (for example your company's) and sign with it. If you have more than one, choose which one locks or signs the PDF.
+- **Locked PDFs**: when you open a locked PDF (also locked by other programs), a bar says who locked it and when, and warns in red if it was modified afterwards. The document can be read, searched, copied and printed, but not edited; "Save As" saves an identical copy, with the seal intact.
+- **Digital signatures you receive**: if a PDF has digital signatures, the **Signatures** tab of the side panel shows for each one who signed and when, whether the document was modified afterwards and whether the identity is guaranteed by a certificate recognized by Windows. A click takes you to the signature field; with the right button you save the exact version that was signed or look at the certificate details. Certificate revocation is not checked (it would need the internet).
+- **Print** what you see, signatures included.
+- **Language**: English or Italian, chosen automatically from the Windows language; you can change it in View › Language.
+- **About**: the Help menu shows the version, the license and the link to the source code.
 
-- **Leggere**: scorrimento continuo, zoom, pannello laterale con le miniature delle pagine e l'indice del documento, link cliccabili. Riapre ogni file alla pagina dove l'avevi lasciato.
-- **Cercare e copiare**: trova una parola in tutto il documento e seleziona il testo per copiarlo.
-- **Firmare**: crea la tua firma (o le iniziali) disegnandola, scrivendola in corsivo o da una foto, e mettila dove serve. Le firme restano salvate per le volte successive, e da «Le mie firme» puoi importare quelle di un'altra cartella di PieDF.
-- **Compilare i moduli**: caselle di testo, spunte e scelte dei moduli PDF.
-- **Scrivere e disegnare**: aggiungi caselle di testo (con i font installati sul PC: il PDF si vede uguale anche dove quel font non c'è), la data, tratti a mano libera ed evidenziazioni, modificabili anche dopo il salvataggio.
-- **Organizzare le pagine**: riordina, ruota, elimina pagine, inserisci pagine da altri PDF ed estraine una parte in un file nuovo.
-- **Salvare e bloccare**: sigilla il PDF firmato con un sigillo digitale personale, così ogni modifica fatta dopo con un altro programma viene segnalata da chi controlla le firme. Su richiesta aggiunge una data certa (marca temporale).
-- **Firmare digitalmente, anche in più persone**: File › Firma digitalmente… aggiunge la tua firma digitale e la firma visiva che hai piazzato, lasciando firmare altri dopo di te. Chi riceve il PDF firmato può compilare i campi, piazzare la sua firma e firmare digitalmente a sua volta: le firme precedenti restano valide. Su un PDF con firme digitali tutte le altre modifiche sono disattivate, perché le renderebbero non valide. Chi firma per primo può anche permettere dopo di sé solo altre firme e la compilazione dei campi.
-- **Certificati**: da Strumenti › Certificati… fai una copia di sicurezza del sigillo personale (protetta da una password) per portarlo su un altro PC, oppure importa un certificato .p12/.pfx (per esempio quello della tua azienda) e firma con quello. Se ne hai più di uno, scegli con quale bloccare o firmare il PDF.
-- **PDF bloccati**: aprendo un PDF bloccato (anche da altri programmi) una barra dice chi l'ha bloccato e quando, e avvisa in rosso se è stato modificato dopo. Il documento si può leggere, cercare, copiare e stampare, ma non modificare; «Salva con nome» ne salva una copia identica, con il sigillo intatto.
-- **Firme digitali ricevute**: se un PDF ha firme digitali, la scheda **Firme** del pannello laterale dice per ognuna chi ha firmato e quando, se il documento è stato modificato dopo e se l'identità è garantita da un certificato riconosciuto da Windows. Un clic porta al campo della firma; con il tasto destro salvi la versione esatta che era stata firmata o guardi i dettagli del certificato. La revoca dei certificati non si controlla (servirebbe internet).
-- **Stampare** quello che vedi, firme comprese.
-- **Informazioni**: dal menu Aiuto vedi la versione, la licenza e il link al codice sorgente.
+![A signature placed on a contract](docs/img/firma.png)
 
-![Una firma messa su un contratto](docs/img/firma.png)
+![Searching the document](docs/img/ricerca.png)
 
-![La ricerca nel documento](docs/img/ricerca.png)
+## Download and use
 
-## Scaricare e usare
+1. Get the PieDF zip (see [Ready-made build or free source](#ready-made-build-or-free-source)) and unzip it wherever you like: Documents, Desktop, a USB stick.
+2. Start `PieDF\PieDF.exe`. There is nothing to install.
+3. The first time, Windows may show "Windows protected your PC": PieDF does not have a digital signature yet, so Windows doesn't know its author. Click **More info** → **Run anyway**. The code of every version is public in this repository.
 
-1. Procurati lo zip di PieDF (vedi [Versione pronta o codice libero](#versione-pronta-o-codice-libero)) e scompattalo dove vuoi: Documenti, Desktop, una chiavetta USB.
-2. Avvia `PieDF\PieDF.exe`. Non c'è niente da installare.
-3. La prima volta Windows può mostrare «PC protetto da Windows»: PieDF non ha ancora una firma digitale, quindi Windows non ne conosce l'autore. Clicca **Ulteriori informazioni** → **Esegui comunque**. Il codice di ogni versione è pubblico in questo repository.
+Your signatures and settings are in the `PieDF\data` folder: copy the PieDF folder and they come with you. If PieDF is in a folder where it cannot write, it saves them in `%APPDATA%\PieDF`. A new version, the first time it starts, offers to copy signatures and settings from the previous one.
 
-Le tue firme e le impostazioni stanno nella cartella `PieDF\data`: copiando la cartella di PieDF te le porti dietro. Se PieDF è in una cartella dove non può scrivere, le salva in `%APPDATA%\PieDF`. Una versione nuova, al primo avvio, propone di copiare firme e impostazioni dalla precedente.
+**Open PDFs with PieDF**: right-click a PDF → *Open with* → *Choose another app* → *Look for another app on this PC* and choose `PieDF.exe`. Ticking *Always use this app* makes PieDF the default reader. You can also drag a PDF onto the PieDF icon or into its window.
 
-**Aprire i PDF con PieDF**: tasto destro su un PDF → *Apri con* → *Scegli un'altra app* → *Cerca un'altra app in questo PC* e scegli `PieDF.exe`. Spuntando *Usa sempre quest'app* PieDF diventa il lettore predefinito. Puoi anche trascinare un PDF sull'icona di PieDF o nella finestra.
+**Uninstall**: delete the PieDF folder (and `%APPDATA%\PieDF`, if it exists).
 
-**Disinstallare**: cancella la cartella di PieDF (e `%APPDATA%\PieDF`, se esiste).
+## Ready-made build or free source
 
-## Versione pronta o codice libero
+PieDF is free software and will stay so: all the code is here, under the [AGPL-3.0](LICENSE) license.
 
-PieDF è software libero e lo resta: il codice è tutto qui, con la licenza [AGPL-3.0](LICENSE).
+- **Ready-to-use build** (paid, coming soon): the zip with `PieDF.exe` already built and tested on Windows, to unzip and run. Buying it is also the easiest way to support the project.
+- **Free source** (free of charge): you can build PieDF yourself with Python 3.12 by following [docs/sviluppo.md](docs/sviluppo.md#costruire-lexe); the result is the same. The code of every version is in the [Releases](https://github.com/dellaluca/PieDF/releases).
 
-- **Versione pronta all'uso** (a pagamento, in arrivo): lo zip con `PieDF.exe` già compilato e provato su Windows, da scompattare e avviare. Comprarla è anche il modo più semplice per sostenere il progetto.
-- **Codice libero** (gratis): puoi compilare PieDF da te con Python 3.12 seguendo [docs/sviluppo.md](docs/sviluppo.md#costruire-lexe); il risultato è lo stesso. Il codice di ogni versione è nelle [Release](https://github.com/dellaluca/PieDF/releases).
+## Shortcuts
 
-## Scorciatoie
-
-| Tasto | Azione |
+| Key | Action |
 |---|---|
-| Ctrl+O / Ctrl+S / Ctrl+P | Apri / Salva / Stampa |
-| Ctrl+W | Chiudi il documento |
-| Ctrl+F, F3 / Maiusc+F3 | Cerca, risultato successivo / precedente |
-| Ctrl+C / Ctrl+A | Copia il testo selezionato / Seleziona tutto |
-| Ctrl+rotella, Ctrl++ / Ctrl+− | Zoom |
-| Ctrl+1 | Dimensione reale |
-| Ctrl+G | Vai a pagina |
-| Ctrl+PgSu / Ctrl+PgGiù | Pagina precedente / successiva |
-| Alt+← / Alt+→ | Indietro / Avanti dopo aver seguito un link |
-| F4 | Pannello laterale |
-| Ctrl+T / Ctrl+D | Aggiungi testo / Disegna |
-| Ctrl+Maiusc+O | Organizza pagine |
-| Spazio + trascina, tasto centrale | Sposta il foglio |
+| Ctrl+O / Ctrl+S / Ctrl+P | Open / Save / Print |
+| Ctrl+W | Close the document |
+| Ctrl+F, F3 / Shift+F3 | Find, next / previous result |
+| Ctrl+C / Ctrl+A | Copy the selected text / Select all |
+| Ctrl+wheel, Ctrl++ / Ctrl+− | Zoom |
+| Ctrl+1 | Actual size |
+| Ctrl+G | Go to page |
+| Ctrl+PgUp / Ctrl+PgDn | Previous / next page |
+| Alt+← / Alt+→ | Back / Forward after following a link |
+| F4 | Side panel |
+| Ctrl+T / Ctrl+D | Add text / Draw |
+| Ctrl+Shift+O | Organize pages |
+| Space + drag, middle button | Move the page |
 
 ## Privacy
 
-PieDF non invia dati in rete. I soli collegamenti verso l'esterno sono:
+PieDF does not send data over the network. The only connections to the outside are:
 
-- l'apertura di un link contenuto in un PDF (nel browser o nel programma di posta), solo dopo il clic e la conferma dell'indirizzo (lo stesso vale per i link della finestra Informazioni);
-- la **data certa** di «Salva e blocca» e di «Firma digitalmente», solo se spunti «Aggiungi data certa»: PieDF chiede una marca temporale a un servizio pubblico e gratuito di marche temporali inviando solo un'impronta del documento, mai il documento o il tuo nome. La casella è spenta finché non la scegli tu.
+- opening a link contained in a PDF (in the browser or the mail program), only after the click and the confirmation of the address (the same goes for the links of the About window);
+- the **trusted date** of "Save and Lock" and "Sign Digitally", only if you tick "Add a trusted date": PieDF asks a public, free timestamping service for a timestamp, sending only a fingerprint of the document, never the document or your name. The box stays off until you choose it.
 
-Il sigillo personale di «Salva e blocca» e «Firma digitalmente» si crea sul tuo PC e la sua chiave resta nella cartella dei dati, protetta con il tuo utente di Windows. Lo stesso vale per i certificati che importi: il file .p12/.pfx e la sua password non vengono conservati. Il controllo delle firme digitali dei PDF che apri avviene tutto sul tuo PC, con i certificati già presenti in Windows, senza collegarsi a internet.
+The personal seal of "Save and Lock" and "Sign Digitally" is created on your PC and its key stays in the data folder, protected with your Windows user. The same goes for the certificates you import: the .p12/.pfx file and its password are not kept. The digital signatures of the PDFs you open are checked entirely on your PC, with the certificates already present in Windows, without connecting to the internet.
 
 *Privacy policy*: this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
 
-## Licenza
+## License
 
-PieDF è software libero: puoi usarlo, studiarlo, modificarlo e ridistribuirlo secondo la [GNU Affero General Public License v3.0](LICENSE). Usa [PyMuPDF](https://pymupdf.readthedocs.io/) (AGPL-3.0) e [Qt for Python](https://doc.qt.io/qtforpython-6/) (LGPL-3.0).
+PieDF is free software: you can use, study, modify and redistribute it under the [GNU Affero General Public License v3.0](LICENSE). It uses [PyMuPDF](https://pymupdf.readthedocs.io/) (AGPL-3.0) and [Qt for Python](https://doc.qt.io/qtforpython-6/) (LGPL-3.0).
 
-Vuoi contribuire o costruire PieDF da te? Vedi [docs/sviluppo.md](docs/sviluppo.md) e le [issue](https://github.com/dellaluca/PieDF/issues).
+Want to contribute or build PieDF yourself? See [docs/sviluppo.md](docs/sviluppo.md) and the [issues](https://github.com/dellaluca/PieDF/issues).
+
+To translate PieDF into another language, add a dictionary to `piedf/locales` (see [docs/sviluppo.md](docs/sviluppo.md#traduzioni)).

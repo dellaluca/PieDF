@@ -11,6 +11,12 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from piedf.i18n import ntr, tr
+
+
+
+
+
 MAX_ENTRIES = 200  # voci di cartella lette dalla ricerca
 MAX_SECONDS = 0.2
 EXE_NAME = "PieDF.exe"
@@ -30,16 +36,16 @@ class DataSummary:
     def describe(self) -> str:
         parts = []
         if self.signatures:
-            parts.append(f"{self.signatures} firm{'a' if self.signatures == 1 else 'e'}")
+            parts.append(ntr("{n} signature", "{n} signatures", self.signatures))
         if self.settings:
-            parts.append("impostazioni")
+            parts.append(tr("settings"))
         if self.positions:
-            parts.append("posizioni di lettura")
+            parts.append(tr("reading positions"))
         if self.seal:
-            parts.append("sigillo")
+            parts.append(tr("seal"))
         if len(parts) > 1:
-            return ", ".join(parts[:-1]) + " e " + parts[-1]
-        return parts[0] if parts else "nessun dato"
+            return tr("{items} and {last}", items=", ".join(parts[:-1]), last=parts[-1])
+        return parts[0] if parts else tr("no data")
 
 
 def _png_files(data: Path) -> list[Path]:

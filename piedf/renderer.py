@@ -5,6 +5,7 @@ from PySide6.QtCore import QCoreApplication, QObject, QThread, Signal
 from PySide6.QtGui import QImage
 
 from piedf import render_worker
+from piedf.i18n import tr
 
 # Se il processo di render muore (es. un PDF che manda in crash MuPDF) si riavvia,
 # ma non all'infinito sullo stesso documento.
@@ -130,7 +131,7 @@ class Renderer(QObject):
         if self._ensure_alive():
             self._requests.put(("want", gen, items))
         else:
-            self.failed.emit(gen, "Il motore di rendering si è interrotto su questo documento.")
+            self.failed.emit(gen, tr("The rendering engine stopped on this document."))
 
     def request_thumbs(self, gen: int, items: list[tuple[int, float]]) -> None:
         """Miniature (pagina, scala): sostituiscono la lista precedente, dopo le pagine della vista."""

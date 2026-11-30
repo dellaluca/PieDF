@@ -12,34 +12,35 @@ from PySide6.QtWidgets import (
 )
 
 from piedf import sealing
+from piedf.i18n import tr
 
 POLL_MS = 30
 
 CONFIRM_TEXT = (
-    "Il PDF verrà salvato e sigillato. Dopo non si potrà più modificare: firme, caselle di testo, "
-    "disegni e campi diventano parte delle pagine. Se qualcuno lo modifica con un altro programma, "
-    "il sigillo lo segnalerà."
+    tr("The PDF will be saved and sealed. After that it can no longer be edited: signatures, "
+        "text boxes, drawings and fields become part of the pages. If someone edits it with "
+        "another program, the seal will show it.")
 )
-TIMESTAMP_TEXT = "Aggiungi data certa (marca temporale: si collega a internet)"
+TIMESTAMP_TEXT = tr("Add a trusted date (timestamp: connects to the internet)")
 NAME_TEXT = (
-    "Questo nome comparirà nel sigillo dei PDF che blocchi. Non è verificato da nessuno: "
-    "chi apre il file vedrà che è un sigillo personale."
+    tr("This name will appear in the seal of the PDFs you lock. Nobody verifies it: whoever "
+        "opens the file will see that it is a personal seal.")
 )
 
 
 SIGN_CONFIRM_TEXT = (
-    "Il PDF verrà salvato con la tua firma digitale. Altre persone potranno aggiungere la loro "
-    "firma dopo di te; ogni altra modifica sarà segnalata."
+    tr("The PDF will be saved with your digital signature. Other people can add their signature "
+        "after you; any other change will be reported.")
 )
-CERTIFY_TEXT = "Permetti dopo di me solo altre firme e la compilazione dei campi"
-DISCARDED_TEXT = "Le altre firme visive piazzate non verranno salvate."
+CERTIFY_TEXT = tr("After me, allow only other signatures and filling in fields")
+DISCARDED_TEXT = tr("The other visual signatures placed will not be saved.")
 
 
 class LockDialog(QDialog):
     """Conferma di «Salva e blocca» con la scelta della marca temporale e, con più certificati
     (#75), la tendina «Firma con: …» (`choices` = (testo, impronta), parte da `selected`)."""
 
-    TITLE, TEXT, BUTTON = "Salva e blocca", CONFIRM_TEXT, "Salva e blocca"
+    TITLE, TEXT, BUTTON = tr("Save and Lock"), CONFIRM_TEXT, tr("Save and Lock")
 
     def __init__(self, timestamp: bool, parent=None, choices=(), selected: str | None = None) -> None:
         super().__init__(parent)
@@ -50,7 +51,7 @@ class LockDialog(QDialog):
         self.timestamp_box.setChecked(timestamp)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.button(QDialogButtonBox.StandardButton.Ok).setText(self.BUTTON)
-        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Annulla")
+        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(tr("Cancel"))
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout = QVBoxLayout(self)
@@ -65,7 +66,7 @@ class LockDialog(QDialog):
             self.cert_box.setCurrentIndex(self.cert_box.findData(selected))
         if len(choices) > 1:
             form = QFormLayout()
-            form.addRow("Firma con:", self.cert_box)
+            form.addRow(tr("Sign with:"), self.cert_box)
             layout.addLayout(form)
         else:
             self.cert_box.hide()
@@ -85,7 +86,7 @@ class SignDialog(LockDialog):
     certificazione con permesso 2 (solo se il documento non ha ancora firme digitali, spenta di
     default) e la nota sulle altre firme visive piazzate che non si salvano (`discarded`)."""
 
-    TITLE, TEXT, BUTTON = "Firma digitalmente", SIGN_CONFIRM_TEXT, "Firma digitalmente"
+    TITLE, TEXT, BUTTON = tr("Sign Digitally"), SIGN_CONFIRM_TEXT, tr("Sign Digitally")
 
     def __init__(self, timestamp: bool, can_certify: bool, discarded: bool = False, parent=None,
                  choices=(), selected: str | None = None) -> None:
@@ -109,20 +110,20 @@ class SealNameDialog(QDialog):
 
     def __init__(self, name: str, parent=None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Sigillo personale")
+        self.setWindowTitle(tr("Personal Seal"))
         text = QLabel(NAME_TEXT)
         text.setWordWrap(True)
         self.edit = QLineEdit(name[:sealing.NAME_MAX])
         self.edit.setMaxLength(sealing.NAME_MAX)
-        self.edit.setPlaceholderText("Nome e cognome")
+        self.edit.setPlaceholderText(tr("First and last name"))
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Annulla")
+        self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(tr("Cancel"))
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
         self.edit.textChanged.connect(self._update_ok)
         layout = QVBoxLayout(self)
         layout.addWidget(text)
-        layout.addWidget(QLabel("Nome nel sigillo:"))
+        layout.addWidget(QLabel(tr("Name in the seal:")))
         layout.addWidget(self.edit)
         layout.addWidget(self.buttons)
         self.setMinimumWidth(420)
@@ -192,7 +193,7 @@ class SealJob(QObject):
             try:  # il risultato può arrivare insieme alla fine del processo
                 msg = self._results.get(timeout=0.5)
             except queue.Empty:
-                self._finish("error", "Il processo si è interrotto durante il blocco del documento.")
+                self._finish("error", tr("The process stopped while locking the document."))
                 return
         if msg[0] == "done":
             self._finish("done", "")

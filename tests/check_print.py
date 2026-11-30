@@ -14,6 +14,9 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+# The checks look for the Italian interface texts (#65): fixed language, inherited by the
+# child processes and by the exe.
+os.environ.setdefault("PIEDF_LANG", "it")
 
 S = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).parent / "out"
 PDFS = S / "pdfs"
@@ -346,11 +349,11 @@ def main():
         print(f"INFO pausa massima dopo la pagina 49 (ultima pagina e chiusura del PDF): {blame(end_spans)}", flush=True)
         longest = {}
         for name, s, e in steps:
-            if name != "ricezione":  # è soprattutto attesa del render, senza GIL
+            if name != "receive":  # è soprattutto attesa del render, senza GIL
                 longest[name] = max(longest.get(name, 0), e - s)
         print("INFO passo più lungo: " + ", ".join(f"{name} {sec * 1000:.0f} ms" for name, sec in
                                                    sorted(longest.items(), key=lambda x: -x[1])), flush=True)
-        bands = sorted(e - s for name, s, e in steps if name == "disegno")
+        bands = sorted(e - s for name, s, e in steps if name == "draw")
         slow = sum(1 for b in spans if b[1] - b[0] > 0.050)
         if bands:
             print(f"INFO strisce: {len(bands)}, mediana {bands[len(bands) // 2] * 1000:.1f} ms; "

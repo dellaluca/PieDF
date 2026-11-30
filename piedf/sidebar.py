@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from piedf.document import TocEntry
+from piedf.i18n import tr
 from piedf.page_ops import MAIN, PageRef
 from piedf.page_organizer import PageDelegate, PageModel
 from piedf.renderer import Renderer
@@ -28,7 +29,7 @@ from piedf.signatures_panel import SignaturesPanel
 THUMB = 160  # lato massimo della miniatura, px logici: un A4 verticale è largo ~113 px
 AHEAD = 4  # miniature da preparare oltre quelle visibili
 REQUEST_MS = 30  # le richieste si raccolgono: lo scorrimento veloce non ne manda una per evento
-NO_TOC = "Questo documento non ha un indice"
+NO_TOC = tr("This document has no table of contents")
 PAGE_ROLE = Qt.ItemDataRole.UserRole + 1  # voce dell'indice: (pagina, y o None)
 PAGES_TAB, TOC_TAB, SIGNATURES_TAB = 0, 1, 2
 
@@ -40,7 +41,7 @@ class Sidebar(QDockWidget):
     toc_clicked = Signal(int, object)  # pagina da 0, y in punti nella pagina come si vede (o None)
 
     def __init__(self, renderer: Renderer, parent=None) -> None:
-        super().__init__("Pannello laterale", parent)
+        super().__init__(tr("Side Panel"), parent)
         self.setObjectName("sidebar")
         # Non flottante né chiudibile dalla sua barra: si mostra e nasconde solo con F4 (o il menu).
         self.setFeatures(QDockWidget.DockWidgetFeature.NoDockWidgetFeatures)
@@ -90,9 +91,9 @@ class Sidebar(QDockWidget):
 
         self.tabs = QTabWidget()
         self.tabs.setDocumentMode(True)
-        self.tabs.addTab(self.pages, "Pagine")
-        self.tabs.addTab(self.toc_stack, "Indice")
-        self.tabs.addTab(self.signatures, "Firme")
+        self.tabs.addTab(self.pages, tr("Pages"))
+        self.tabs.addTab(self.toc_stack, tr("Contents"))
+        self.tabs.addTab(self.signatures, tr("Signatures"))
         self.tabs.setTabVisible(SIGNATURES_TAB, False)  # solo per i PDF con firme digitali
         self.tabs.currentChanged.connect(self._schedule)
         self.setWidget(self.tabs)

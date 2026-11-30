@@ -5,6 +5,7 @@ firme digitali, salto al campo, versione firmata, dettagli del certificato.
     set QT_QPA_PLATFORM=offscreen
     python tests/check_signatures_panel.py
 """
+import os
 import shutil
 import sys
 import time
@@ -12,6 +13,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+# The checks look for the Italian interface texts (#65): fixed language, inherited by the
+# child processes and by the exe.
+os.environ.setdefault("PIEDF_LANG", "it")
 
 S = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).parent / "out"
 PDFS = S / "pdfs"

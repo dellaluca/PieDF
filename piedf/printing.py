@@ -30,10 +30,11 @@ from PySide6.QtWidgets import (
 )
 
 from piedf import render_worker
+from piedf.i18n import tr
 from piedf.writer import save_with_signatures
 
 MAX_DPI = 600
-NO_PRINT_MESSAGE = "L'autore di questo documento non permette la stampa."
+NO_PRINT_MESSAGE = tr("The author of this document does not allow printing.")
 # Strisce di pagina sul QPrinter (vedi _draw): drawImage tiene il GIL per tutta la striscia.
 BAND_BYTES = 2**19  # la striscia più grande (~4 ms su un PC veloce)
 BAND_S = 0.008  # durata cercata di una striscia: sulle macchine lente le righe diminuiscono
@@ -122,21 +123,21 @@ class PrintOptionsDialog(QDialog):
 
     def __init__(self, options: PrintOptions, parent=None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Stampa")
-        box = QGroupBox("Dimensione")
-        self._fit = QRadioButton("&Adatta alla pagina")
-        self._actual = QRadioButton("&Dimensione reale")
+        self.setWindowTitle(tr("Print"))
+        box = QGroupBox(tr("Size"))
+        self._fit = QRadioButton(tr("&Fit to page"))
+        self._actual = QRadioButton(tr("&Actual size"))
         (self._fit if options.fit else self._actual).setChecked(True)
         size_layout = QVBoxLayout(box)
         size_layout.addWidget(self._fit)
         size_layout.addWidget(self._actual)
-        self._rotate = QCheckBox("&Orientamento automatico")
-        self._rotate.setToolTip("Ruota le pagine orizzontali sul foglio verticale invece di rimpicciolirle")
+        self._rotate = QCheckBox(tr("Auto &orientation"))
+        self._rotate.setToolTip(tr("Rotate landscape pages on a portrait sheet instead of shrinking them"))
         self._rotate.setChecked(options.auto_rotate)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Continua…")
-        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Annulla")
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setText(tr("Continue…"))
+        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(tr("Cancel"))
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
 
@@ -256,7 +257,7 @@ class _PrintThread(QThread):
         printer = self.printer
         painter = QPainter()
         if not painter.begin(printer):
-            self.error = "Impossibile avviare la stampa sulla stampante scelta."
+            self.error = tr("Unable to start printing on the selected printer.")
             return
         painter.scale(printer.resolution() / 72, printer.resolution() / 72)  # da qui in punti
         total = len(self.placed)
@@ -264,7 +265,7 @@ class _PrintThread(QThread):
             for n, (page, rotated, scale) in enumerate(self.placed):
                 t = time.perf_counter()
                 msg = self._next_page()
-                self._step("ricezione", t)
+                self._step("receive", t)
                 if msg is None:
                     break
                 if msg[0] == "error":
@@ -275,7 +276,7 @@ class _PrintThread(QThread):
                 t = time.perf_counter()
                 pixels = self.job._slots[n % render_worker.PRINT_AHEAD].buf[:stride * height]
                 image = QImage(pixels, width, height, stride, QImage.Format.Format_RGB888)
-                self._step("immagine", t)
+                self._step("image", t)
                 if n:
                     t = time.perf_counter()
                     printer.newPage()
@@ -306,7 +307,7 @@ class _PrintThread(QThread):
                 return self.job._results.get(timeout=POLL_S)
             except queue.Empty:
                 if not self.job._process.is_alive() and self.job._results.empty():
-                    return ("error", "Il motore di rendering si è interrotto durante la stampa.")
+                    return ("error", tr("The rendering engine stopped while printing."))
         return None
 
     def _draw(self, painter: QPainter, image: QImage, size, rotated: bool, scale: float) -> None:
@@ -329,7 +330,7 @@ class _PrintThread(QThread):
             n =min(rows + 1, image.height() - top)
             t = time.perf_counter()
             painter.drawImage(QRectF(-w / 2, -h / 2 + top * k, w, n * k), image, QRect(0, top, image.width(), n))
-            self._step("disegno", t)
+            self._step("draw", t)
             top += rows
             spent = self.steps[-1][2] - t
             rows = min(max_rows, max(BAND_MIN_ROWS, rows // 2, min(rows * 2, int(rows * BAND_S / max(spent, 1e-4)))))

@@ -15,6 +15,7 @@ import multiprocessing
 from PySide6.QtCore import QCoreApplication, QObject, QThread, Signal
 
 from piedf import render_worker
+from piedf.i18n import tr
 
 CLOSE_TIMEOUT = 2.0  # secondi di attesa perché il processo annullato rilasci il file
 POLL_S = 0.05  # ogni quanto il thread che legge controlla se deve fermarsi
@@ -68,7 +69,7 @@ class CopyJob(QObject):
             self._active = False
         else:
             self._active = False
-            self.failed.emit(msg[1] if msg[0] == "error" else "il processo di lettura si è interrotto")
+            self.failed.emit(msg[1] if msg[0] == "error" else tr("the reading process stopped"))
 
     def close(self) -> None:
         """Ferma il processo (se lavora ancora), aspetta che rilasci il file e che il thread finisca.

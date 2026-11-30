@@ -18,6 +18,11 @@ from dataclasses import dataclass
 
 import pymupdf
 
+from piedf.i18n import tr
+
+
+
+
 MAIN = 0  # sorgente: il documento aperto
 BLANK = -1  # sorgente: pagina vuota di dimensione `size`
 TMP_SUFFIX = ".piedf-tmp"
@@ -45,7 +50,7 @@ def build(sources: list[tuple[str, str | None]], refs: list[PageRef], dest: str,
     Il file si scrive accanto a `dest` e poi lo sostituisce: mai un file a metà.
     """
     if not refs:
-        raise ValueError("Nessuna pagina")
+        raise ValueError(tr("No pages"))
     total = len(refs) + 1
     step = progress or (lambda done, total: None)
     docs = {}
@@ -56,7 +61,7 @@ def build(sources: list[tuple[str, str | None]], refs: list[PageRef], dest: str,
         count = doc.page_count
         order = [r.page for r in refs if r.source == MAIN]
         if len(set(order)) != len(order) or any(not 0 <= p < count for p in order):
-            raise ValueError("Pagine del documento ripetute o inesistenti")
+            raise ValueError(tr("Document pages repeated or missing"))
         # Senza pagine del documento (es. si estraggono solo pagine inserite) se ne tiene una
         # in fondo, da togliere alla fine: serve a mantenere cifratura e catalogo.
         spare = not order
@@ -131,7 +136,7 @@ def _open(path: str, password: str | None):
     doc = pymupdf.open(path)
     if doc.needs_pass and not doc.authenticate(password or ""):
         doc.close()
-        raise ValueError(f"Password errata per «{os.path.basename(path)}»")
+        raise ValueError(tr("Wrong password for “{name}”", name=os.path.basename(path)))
     return doc
 
 
