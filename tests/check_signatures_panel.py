@@ -136,8 +136,9 @@ def main():
     check("1. data dichiarata dal firmatario", len(first) > 1 and first[1].endswith(", data dichiarata dal firmatario"),
           str(first[1:2]))
     check("1. nota sulla revoca in fondo", panel.note.text() == sealing.REVOCATION_NOTE and not panel.note.isHidden())
-    check("1. firma di approvazione: il documento resta modificabile", not w._locked and w.seal_bar.isHidden()
-          and w.act_text.isEnabled())
+    # #74: non bloccato ma in modalità firma (campi e firma digitale sì, Testo/Disegna no).
+    check("1. firma di approvazione: non bloccato, modalità firma", not w._locked and w._signing
+          and not w.view.read_only and w.act_sign_digital.isEnabled() and not w.act_text.isEnabled())
     w.signatures_note.linkActivated.emit("mostra"); pump(0.1)
     check("1. «Mostra» apre il pannello sulla scheda Firme", sb.isVisible() and sb.tabs.currentIndex() == SIGNATURES_TAB)
     sb.grab().save(str(SHOTS / "scheda_firme.png"))

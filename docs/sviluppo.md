@@ -27,6 +27,8 @@ Ogni PR li esegue su Windows nel workflow "Build".
 
 `check_lock.py` («Salva e blocca», #70) non usa mai il servizio di marca temporale vero: avvia un servizio finto su `127.0.0.1` con le TSA di prova di pyHanko. Fuori da Windows `piedf/sealing.py` non ha DPAPI e protegge la chiave del sigillo con una chiave locale (stesso comportamento, nessuna protezione vera): serve solo per sviluppo e controlli.
 
+`check_multi_sign.py` («Firma digitalmente», #74) usa due cartelle dati temporanee, «Anna» e «Bruno», ognuna con il suo sigillo personale. Per provare il rifiuto di una modifica non ammessa imposta la variabile d'ambiente `PIEDF_TEST_MODIFICA_VIETATA` (`piedf.sealing.TEST_FORBIDDEN_ENV`), che il processo della firma eredita. Come appaiono le firme in altri lettori PDF si prova a mano.
+
 ## Costruire l'exe
 
 Ogni PR costruisce e prova l'exe nel controllo "Build" (senza allegare lo zip). A mano:
