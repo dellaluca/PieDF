@@ -12,8 +12,12 @@ Certificato personale autofirmato in `<dati>/sigillo/`: certificato in chiaro, c
 cifrata con DPAPI dell'utente Windows (`CryptProtectData` via ctypes). Copiata su un altro PC
 o utente la chiave non si decifra: `identity_state` → "foreign".
 
-pyHanko (e cryptography) si importano solo in `seal` / `create_identity`, che girano nel
-processo del sigillo (`run`), e in `verify`, che gira nel processo della verifica (`check`,
+Firma digitale di approvazione (#74, `sign`, processo `sign_run`): lascia firmare altri dopo;
+la firma visiva diventa l'aspetto del campo firma e sui PDF già firmati si scrive solo in
+revisioni incrementali, controllando prima che le firme precedenti restino integre.
+
+pyHanko (e cryptography) si importano solo in `seal` / `sign` / `create_identity`, che girano
+nei processi del sigillo e della firma (`run`, `sign_run`), e in `verify`, che gira nel processo della verifica (`check`,
 #71, #73: sigillo e scheda Firme): l'avvio di PieDF non cambia e la GUI non si ferma.
 `docmdp_level` e `signature_count` (solo PyMuPDF) sono i controlli rapidi dell'apertura.
 """
@@ -403,20 +407,9 @@ def seal(src: str, password: str | None, dest: str, folder: Path, tsa_url: str |
     sottoclassi): in quel caso `dest` non è stato toccato.
     """
     _stub_aiohttp()
-    from pyhanko.pdf_utils.crypt import AuthStatus
-    from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
     from pyhanko.sign import fields, signers
-    from pyhanko_certvalidator.registry import SimpleCertificateStore
 
-    if name is not None:
-        create_identity(folder, name)
-    if cert_id is None:
-        cert, key = load_identity(folder)
-        chain = []
-    else:
-        from piedf import certificates
-        cert, key, chain = certificates.load_signer(folder, cert_id)
-
+    signer = _signer(folder, name, cert_id)
     try:
         doc = pymupdf.open(src)
     except Exception as e:
@@ -427,13 +420,7 @@ def seal(src: str, password: str | None, dest: str, folder: Path, tsa_url: str |
         if _signed(doc):
             raise AlreadySigned()
         doc.bake()  # annotazioni e campi diventano contenuto della pagina; l'AcroForm sparisce
-        # pyHanko vuole il dizionario di cifratura come oggetto a parte, MuPDF lo scrive nel
-        # trailer: lo si sposta in un oggetto e MuPDF lo conserva così (stessi /O /U).
-        kind, value = doc.xref_get_key(-1, "Encrypt")
-        if kind == "dict":
-            xref = doc.get_new_xref()
-            doc.update_object(xref, value)
-            doc.xref_set_key(-1, "Encrypt", f"{xref} 0 R")
+        _indirect_encrypt(doc)
         data = doc.tobytes(garbage=3, deflate=True, encryption=pymupdf.PDF_ENCRYPT_KEEP)
     except SealError:
         raise
@@ -442,19 +429,7 @@ def seal(src: str, password: str | None, dest: str, folder: Path, tsa_url: str |
     finally:
         doc.close()
 
-    try:
-        writer = IncrementalPdfFileWriter(io.BytesIO(data))
-        if writer.security_handler is not None:
-            if writer.encrypt(password or "").status == AuthStatus.FAILED:
-                raise SealError(ENCRYPTION_UNSUPPORTED)
-    except SealError:
-        raise
-    except Exception as e:
-        raise SealError(f"{ENCRYPTION_UNSUPPORTED}\n\nDettagli: {e}") from e
-
-    signer = signers.SimpleSigner(
-        signing_cert=cert, signing_key=key, cert_registry=SimpleCertificateStore.from_certs([cert, *chain]),
-    )
+    writer = _writer(data, password)
     meta = signers.PdfSignatureMetadata(
         field_name=FIELD_NAME, certify=True, docmdp_permissions=fields.MDPPerm.NO_CHANGES,
         subfilter=fields.SigSeedSubFilter.PADES, md_algorithm="sha256",
@@ -466,11 +441,7 @@ def seal(src: str, password: str | None, dest: str, folder: Path, tsa_url: str |
             with open(tmp, "wb") as out:
                 signers.PdfSigner(meta, signer, timestamper=stamper).sign_pdf(writer, output=out)
         except Exception as e:
-            if stamper is not None and stamper.failed:  # pyHanko può incapsulare l'errore di rete
-                raise TimestampFailed(stamper.failed) from e
-            if isinstance(e, OSError):
-                raise SealError(_write_message(dest, e)) from e
-            raise SealError(f"Errore durante la firma del documento.\n\nDettagli: {e}") from e
+            raise _sign_error(e, stamper, dest) from e
         try:
             os.replace(tmp, dest)
         except OSError as e:
@@ -480,6 +451,301 @@ def seal(src: str, password: str | None, dest: str, folder: Path, tsa_url: str |
             os.remove(tmp)
         except OSError:
             pass
+
+
+def _signer(folder: Path, name: str | None, cert_id: str | None):
+    """`SimpleSigner` di pyHanko con il sigillo personale (creato prima se `name`) oppure con il
+    certificato importato `cert_id` (#75) e la sua catena."""
+    from pyhanko.sign import signers
+    from pyhanko_certvalidator.registry import SimpleCertificateStore
+
+    if name is not None:
+        create_identity(folder, name)
+    if cert_id is None:
+        cert, key = load_identity(folder)
+        chain = []
+    else:
+        from piedf import certificates
+        cert, key, chain = certificates.load_signer(folder, cert_id)
+    return signers.SimpleSigner(
+        signing_cert=cert, signing_key=key, cert_registry=SimpleCertificateStore.from_certs([cert, *chain]),
+    )
+
+
+def _indirect_encrypt(doc) -> None:
+    """pyHanko vuole il dizionario di cifratura come oggetto a parte, MuPDF lo scrive nel
+    trailer: lo si sposta in un oggetto e MuPDF lo conserva così (stessi /O /U)."""
+    kind, value = doc.xref_get_key(-1, "Encrypt")
+    if kind == "dict":
+        xref = doc.get_new_xref()
+        doc.update_object(xref, value)
+        doc.xref_set_key(-1, "Encrypt", f"{xref} 0 R")
+
+
+def _writer(data: bytes, password: str | None):
+    """Scrittore incrementale di pyHanko, autenticato con la password del documento."""
+    from pyhanko.pdf_utils.crypt import AuthStatus
+    from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
+
+    try:
+        writer = IncrementalPdfFileWriter(io.BytesIO(data))
+        if writer.security_handler is not None:
+            if writer.encrypt(password or "").status == AuthStatus.FAILED:
+                raise SealError(ENCRYPTION_UNSUPPORTED)
+    except SealError:
+        raise
+    except Exception as e:
+        raise SealError(f"{ENCRYPTION_UNSUPPORTED}\n\nDettagli: {e}") from e
+    return writer
+
+
+def _sign_error(e: Exception, stamper, dest: str) -> SealError:
+    if stamper is not None and stamper.failed:  # pyHanko può incapsulare l'errore di rete
+        return TimestampFailed(stamper.failed)
+    if isinstance(e, SealError):
+        return e
+    if isinstance(e, OSError):
+        return SealError(_write_message(dest, e))
+    return SealError(f"Errore durante la firma del documento.\n\nDettagli: {e}")
+
+
+# --- Firma digitale di approvazione (#74) ----------------------------------------------------
+
+SIGN_FIELD = "FirmaPieDF"
+BREAKS_SIGNATURES = ("Questa modifica renderebbe non valide le firme già presenti. "
+                     "Il documento non è stato firmato.")
+LOCKED_DOCUMENT = "Il documento è bloccato: non si possono aggiungere altre firme."
+# Solo per i controlli: aggiunge al documento una modifica che le firme non ammettono, per
+# provare il rifiuto. Nell'ambiente perché la firma gira in un processo "spawn".
+TEST_FORBIDDEN_ENV = "PIEDF_TEST_MODIFICA_VIETATA"
+
+
+@dataclass
+class Appearance:
+    """Firma visiva che diventa l'aspetto del campo firma: PNG, pagina (da 0) e rettangolo in
+    punti nello spazio della pagina come si vede (come `Placement.rect`)."""
+
+    png: bytes
+    page: int
+    rect: tuple[float, float, float, float]
+
+
+def sign(src: str, password: str | None, dest: str, folder: Path, tsa_url: str | None = None,
+         name: str | None = None, cert_id: str | None = None, fields: list = (),
+         appearance: Appearance | None = None, certify: bool = False) -> None:
+    """Firma digitale di approvazione di `src` in `dest` (anche lo stesso file), che lascia
+    firmare altri dopo (#74).
+
+    PDF senza firme digitali (già scritto con tutto il resto da `save_with_signatures`): si
+    riscrive una volta (campi con un solo widget uniti al widget, così pyHanko riconosce la
+    compilazione che verrà dopo) e pyHanko aggiunge la firma. `certify` = certificazione con
+    permesso 2 (solo compilazione e altre firme) invece di approvazione; vale solo qui.
+    PDF già firmato: mai un salvataggio completo né un'immagine nella pagina. I valori dei campi
+    (`fields`: (pagina, xref del widget, valore)) vanno in una revisione incrementale, la firma
+    in un'altra; prima di scrivere `dest` si controlla che le firme che erano integre lo siano
+    ancora (con le sole modifiche ammesse), altrimenti `SealError(BREAKS_SIGNATURES)`.
+    `appearance` = firma visibile nel campo; None = firma invisibile. Le altre opzioni come
+    `seal`. Solleva `SealError` (o sottoclassi): `dest` non è stato toccato.
+    """
+    _stub_aiohttp()
+    from pyhanko.sign import fields as sig_fields, signers
+
+    signer = _signer(folder, name, cert_id)
+    try:
+        with open(src, "rb") as f:
+            original = f.read()
+        doc = pymupdf.open(stream=original, filetype="pdf")
+    except Exception as e:
+        raise SealError(f"Impossibile rileggere il documento.\n\nDettagli: {e}") from e
+    try:
+        if doc.needs_pass and not doc.authenticate(password or ""):
+            raise SealError("Password del documento non valida.")
+        if docmdp_level(doc) == 1:
+            raise SealError(LOCKED_DOCUMENT)
+        signed = _signed(doc)
+        names = {w.field_name for page in doc for w in page.widgets()}
+        box = _field_box(doc[appearance.page], appearance.rect) if appearance is not None else None
+        if not signed:
+            for page, xref, value in fields:
+                _set_field(doc, page, xref, value)
+            _merge_widgets(doc)
+            _indirect_encrypt(doc)
+            data = doc.tobytes(garbage=3, deflate=True, encryption=pymupdf.PDF_ENCRYPT_KEEP)
+    except SealError:
+        raise
+    except Exception as e:
+        raise SealError(f"Errore durante la preparazione del documento.\n\nDettagli: {e}") from e
+    finally:
+        doc.close()
+
+    if signed:
+        certify = False  # la certificazione è solo la prima firma
+        data = original
+        if fields:
+            data = _incremental(data, password, lambda d: [_set_field(d, *item) for item in fields])
+        if os.environ.get(TEST_FORBIDDEN_ENV):
+            data = _incremental(data, password, lambda d: d[0].insert_text((36, 36), "modifica vietata"))
+        before = _verify_data(original, password, None, [])[1] or []
+
+    field = SIGN_FIELD
+    number = 1
+    while field in names:
+        number += 1
+        field = f"{SIGN_FIELD}{number}"
+    writer = _writer(data, password)
+    meta = signers.PdfSignatureMetadata(
+        field_name=field, certify=certify, docmdp_permissions=sig_fields.MDPPerm.FILL_FORMS,
+        subfilter=sig_fields.SigSeedSubFilter.PADES, md_algorithm="sha256",
+    )
+    stamper = _timestamper(tsa_url) if tsa_url else None
+    tmp = dest + TMP_SUFFIX
+    mini = None
+    try:
+        if box is None:
+            spec, style = sig_fields.SigFieldSpec(field), None
+        else:
+            page_box, shape = box
+            spec = sig_fields.SigFieldSpec(field, on_page=appearance.page, box=page_box)
+            style, mini = _appearance_style(shape, appearance)
+        try:
+            out = io.BytesIO()
+            signers.PdfSigner(meta, signer, timestamper=stamper, stamp_style=style,
+                              new_field_spec=spec).sign_pdf(writer, output=out)
+        except Exception as e:
+            raise _sign_error(e, stamper, dest) from e
+        result = out.getvalue()
+        if signed:
+            after = _verify_data(result, password, None, [])[1] or []
+            ok = (INTACT, ALLOWED)
+            for old, new in zip(before, after):
+                if old.state in ok and new.state not in ok:
+                    raise SealError(BREAKS_SIGNATURES)
+        try:
+            with open(tmp, "wb") as f:
+                f.write(result)
+            os.replace(tmp, dest)
+        except OSError as e:
+            raise SealError(_write_message(dest, e)) from e
+    finally:
+        for path in (tmp, mini):
+            if path:
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+
+
+def _set_field(doc, page: int, xref: int, value: str) -> None:
+    from piedf.document import set_field_value
+    set_field_value(doc[page], xref, value)
+
+
+def _incremental(data: bytes, password: str | None, change) -> bytes:
+    """Applica `change(doc)` con PyMuPDF in una revisione incrementale in coda a `data`
+    (PyMuPDF salva in modo incrementale solo su un file)."""
+    import tempfile
+    fd, path = tempfile.mkstemp(prefix="piedf-firma-", suffix=".pdf")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        doc = pymupdf.open(path)
+        try:
+            if doc.needs_pass:
+                doc.authenticate(password or "")
+            change(doc)
+            doc.save(path, incremental=True, encryption=pymupdf.PDF_ENCRYPT_KEEP)
+        finally:
+            doc.close()
+        with open(path, "rb") as f:
+            return f.read()
+    finally:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
+def _merge_widgets(doc) -> None:
+    """Campi con un solo widget figlio (come li crea MuPDF): il widget si unisce al campo, un
+    solo oggetto come nei moduli dei programmi più diffusi. pyHanko non riconosce come
+    compilazione un aspetto cambiato in un widget figlio: senza questo, dopo la firma ogni
+    campo compilato risulterebbe una modifica non ammessa. I radio (più widget) restano così."""
+    kind, fields = doc.xref_get_key(doc.pdf_catalog(), "AcroForm/Fields")
+    if kind == "xref":
+        fields = doc.xref_object(int(_REF.match(fields).group(1)))
+    todo = [int(n) for n in _REF.findall(fields)] if kind in ("array", "xref") else []
+    merged = {}  # widget → campo
+    seen = set()
+    while todo:
+        xref = todo.pop()
+        if xref in seen or not 0 < xref < doc.xref_length():
+            continue
+        seen.add(xref)
+        kind, kids = doc.xref_get_key(xref, "Kids")
+        if kind == "xref":
+            kind, kids = "array", doc.xref_object(int(_REF.match(kids).group(1)))
+        if kind != "array":
+            continue
+        refs = [int(n) for n in _REF.findall(kids)]
+        kid = refs[0] if len(refs) == 1 else 0
+        if (kid and doc.xref_get_key(kid, "T")[0] == "null"
+                and doc.xref_get_key(kid, "Subtype") == ("name", "/Widget")):
+            for key in doc.xref_get_keys(kid):
+                if key != "Parent":
+                    doc.xref_set_key(xref, key, doc.xref_get_key(kid, key)[1])
+            doc.xref_set_key(xref, "Kids", "null")
+            merged[kid] = xref
+        else:
+            todo += refs
+    if not merged:
+        return
+    pattern = re.compile(r"\b(\d+)(\s+0\s+R)")
+
+    def swap(text: str) -> str:
+        return pattern.sub(lambda m: f"{merged.get(int(m.group(1)), int(m.group(1)))}{m.group(2)}", text)
+
+    for page in doc:
+        kind, annots = doc.xref_get_key(page.xref, "Annots")
+        if kind == "array":
+            doc.xref_set_key(page.xref, "Annots", swap(annots))
+        elif kind == "xref":
+            target = int(_REF.match(annots).group(1))
+            doc.update_object(target, swap(doc.xref_object(target)))
+
+
+def _field_box(page, rect) -> tuple[tuple[float, float, float, float], tuple[int, float, float]]:
+    """(rettangolo del campo nelle coordinate PDF della pagina, (rotazione, larghezza, altezza)
+    dell'aspetto) per la firma visiva nel rettangolo `rect` come si vede. Come in `writer.py` la
+    firma si disegna con la rotazione della pagina, così resta dritta a schermo."""
+    visible = pymupdf.Rect(rect)
+    raw = visible * page.derotation_matrix  # coordinate di MuPDF della pagina non ruotata
+    pdf = raw * ~page.transformation_matrix  # coordinate PDF (origine in basso a sinistra)
+    pdf.normalize()
+    return (pdf.x0, pdf.y0, pdf.x1, pdf.y1), (page.rotation, raw.width, raw.height)
+
+
+def _appearance_style(shape, appearance: Appearance):
+    """Stile di pyHanko che disegna la firma visiva, a tutta grandezza e senza bordo: la pagina
+    di un PDF temporaneo con l'immagine (resta un'immagine, niente rasterizzazione)."""
+    import tempfile
+    from pyhanko.pdf_utils import content, layout
+    from pyhanko.stamp import StaticStampStyle
+
+    rotation, width, height = shape
+    doc = pymupdf.open()
+    page = doc.new_page(width=width, height=height)
+    page.insert_image(page.rect, stream=appearance.png, rotate=rotation, keep_proportion=True)
+    fd, path = tempfile.mkstemp(prefix="piedf-aspetto-", suffix=".pdf")
+    os.close(fd)
+    doc.save(path, deflate=True)
+    doc.close()
+    return StaticStampStyle(
+        background=content.ImportedPdfPage(path), border_width=0, background_opacity=1.0,
+        background_layout=layout.SimpleBoxLayoutRule(
+            x_align=layout.AxisAlignment.ALIGN_MID, y_align=layout.AxisAlignment.ALIGN_MID,
+            margins=layout.Margins.uniform(0), inner_content_scaling=layout.InnerScaling.STRETCH_FILL,
+        ),
+    ), path
 
 
 # --- Lettura del sigillo (#71) ---------------------------------------------------------------
@@ -604,6 +870,17 @@ def verify(path: str, password: str | None = None, folder: Path | None = None,
     Ogni firma si valida una volta con pyHanko (integrità, differenze tra le revisioni, catena
     fino a `roots`; None = l'archivio di Windows). Niente revoca, niente rete. Firme None = il
     file non si legge. `folder` = cartella del sigillo personale (firme «da te»)."""
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+    except OSError:
+        return SealStatus(INVALID), None
+    return _verify_data(data, password, folder, roots, intermediates)
+
+
+def _verify_data(data: bytes, password: str | None, folder: Path | None, roots: list[bytes] | None,
+                 intermediates: list[bytes] = ()) -> tuple[SealStatus | None, list[SignatureInfo] | None]:
+    """`verify` sui byte del PDF (anche non ancora scritto: `sign` controlla il risultato)."""
     _stub_aiohttp()
     _quiet_logs()
     from asn1crypto import x509
@@ -625,8 +902,6 @@ def verify(path: str, password: str | None = None, folder: Path | None = None,
         return out
 
     try:
-        with open(path, "rb") as f:
-            data = f.read()
         reader = PdfFileReader(io.BytesIO(data), strict=False)
         if reader.security_handler is not None and reader.decrypt(password or "").status == AuthStatus.FAILED:
             return SealStatus(INVALID), None
@@ -711,7 +986,8 @@ def _check_one(sig, trust, others, own: set[bytes], places: dict):
         def context():
             return ValidationContext(trust_roots=trust, other_certs=others, allow_fetching=False)
         usage = KeyUsageConstraints(key_usage={"digital_signature", "non_repudiation"})
-        result = validate_pdf_signature(sig, context(), context(), key_usage_settings=usage)
+        result = validate_pdf_signature(sig, context(), context(), diff_policy=_diff_policy(),
+                                        key_usage_settings=usage)
     except Exception:
         return info, None
     ts = result.timestamp_validity
@@ -729,6 +1005,26 @@ def _check_one(sig, trust, others, own: set[bytes], places: dict):
     else:
         info.state = MODIFIED
     return info, result
+
+
+def _diff_policy():
+    """Le regole di pyHanko sulle revisioni dopo una firma (`DEFAULT_DIFF_POLICY`), con una sola
+    differenza: dopo una certificazione con permesso 2 o 3 si può aggiungere un campo firma
+    **visibile** (#74: la firma di chi firma dopo). pyHanko di suo lo vieta («più severo di
+    Acrobat», dice la sua documentazione); con DocMDP 1 resta vietato comunque."""
+    from pyhanko.sign.diff_analysis import policies
+    from pyhanko.sign.diff_analysis.form_rules_api import FormUpdatingRule
+    from pyhanko.sign.diff_analysis.rules import form_field_rules as rules
+
+    default = policies.DEFAULT_DIFF_POLICY
+    return policies.StandardDiffPolicy(
+        global_rules=default.global_rules,
+        form_rule=FormUpdatingRule(field_rules=[
+            rules.SigFieldCreationRule(allow_new_visible_after_certify=True),
+            rules.SigFieldModificationRule(),
+            rules.GenericFieldModificationRule(),
+        ]),
+    )
 
 
 def _seal_from(info: SignatureInfo, result) -> SealStatus:
@@ -914,3 +1210,18 @@ def run(src, password, dest, folder, tsa_url, name, cert_id, results) -> None:
         results.put(("error", "error", str(e)))
     except Exception as e:
         results.put(("error", "error", f"Errore durante il blocco del documento.\n\nDettagli: {e}"))
+
+
+def sign_run(src, password, dest, folder, tsa_url, name, cert_id, fields, appearance, certify, results) -> None:
+    """Processo della firma digitale (#74): come `run`, con `sign`."""
+    try:
+        sign(src, password, dest, Path(folder), tsa_url, name, cert_id, fields, appearance, certify)
+        results.put(("done",))
+    except ForeignIdentity as e:
+        results.put(("error", "foreign", str(e)))
+    except TimestampFailed as e:
+        results.put(("error", "timestamp", str(e)))
+    except SealError as e:
+        results.put(("error", "error", str(e)))
+    except Exception as e:
+        results.put(("error", "error", f"Errore durante la firma del documento.\n\nDettagli: {e}"))

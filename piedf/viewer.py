@@ -161,6 +161,9 @@ class PdfView(QAbstractScrollArea):
         # Documento bloccato (#71): come con la vista ruotata si legge soltanto, ma gli strumenti
         # non partono (non raddrizzano niente). Si azzera aprendo o chiudendo un documento.
         self._read_only = False
+        # PDF con firme digitali (#74, modalità firma): firme piazzate e campi sì, caselle di
+        # testo e tratti no (né gli strumenti Testo/Data e Disegna). Si azzera come `_read_only`.
+        self._sign_mode = False
         self._rotated: dict[int, tuple[QImage, int, QImage]] = {}
         self._cache: OrderedDict[int, tuple[float, QImage]] = OrderedDict()
         self._cache_bytes = 0
@@ -287,6 +290,26 @@ class PdfView(QAbstractScrollArea):
     def _editable(self) -> bool:
         """False con la vista ruotata o il documento bloccato: il documento si legge soltanto."""
         return not (self._rotation or self._read_only)
+
+    @property
+    def sign_mode(self) -> bool:
+        return self._sign_mode
+
+    def set_sign_mode(self, on: bool) -> None:
+        """PDF con firme digitali (#74): caselle di testo e tratti non si toccano (cambierebbero
+        il contenuto firmato), Testo/Data e Disegna non partono; firme piazzate e campi sì."""
+        self._sign_mode = on
+        if on:
+            self._close_editor(commit=False)
+            self.cancel_text_tool()
+            self.cancel_draw_tool()
+            self._annotations.select(None)
+            self._box_drag = self._ink_drag = None
+        self._update_cursor()
+        self.viewport().update()
+
+    def _annotations_editable(self) -> bool:
+        return self._editable() and not self._sign_mode
 
     def shown_size(self, index: int) -> tuple[float, float]:
         """Dimensione della pagina a schermo (punti), con la rotazione della vista."""
@@ -518,7 +541,7 @@ class PdfView(QAbstractScrollArea):
 
     def start_text_tool(self, date: str | None = None) -> None:
         """Modalità Testo (o Data con `date`): un clic sulla pagina mette una casella."""
-        if not self._sizes or self._read_only:
+        if not self._sizes or self._read_only or self._sign_mode:
             return
         self.set_rotation(0)
         self._close_editor(commit=True)
@@ -541,7 +564,7 @@ class PdfView(QAbstractScrollArea):
 
     def start_draw_tool(self, tool: str) -> None:
         """Penna, evidenziatore o gomma: resta attivo per più tratti, finché Esc o `cancel_draw_tool`."""
-        if not self._sizes or self._read_only:
+        if not self._sizes or self._read_only or self._sign_mode:
             return
         self.set_rotation(0)
         self._close_editor(commit=True)
@@ -642,6 +665,7 @@ class PdfView(QAbstractScrollArea):
         self._sizes = page_sizes
         self._source = (path, password) if path is not None else None
         self._read_only = False
+        self._sign_mode = False
         self._reset_rotation()
         self._clear_cache()
         self._current = -1
@@ -668,6 +692,7 @@ class PdfView(QAbstractScrollArea):
         self._sizes = []
         self._source = None
         self._read_only = False
+        self._sign_mode = False
         self._reset_rotation()
         self._clear_cache()
         self._relayout()
@@ -1984,7 +2009,7 @@ class PdfView(QAbstractScrollArea):
 
     def _hit_box(self, pos: QPointF) -> tuple[TextBox | None, int | None]:
         """Casella sotto il punto e, se è la selezionata, il lato della maniglia (0 sinistra, 1 destra)."""
-        if not self._editable():
+        if not self._annotations_editable():
             return None, None
         visible = self._visible_range()
         selected = self._annotations.selected
@@ -2157,7 +2182,7 @@ class PdfView(QAbstractScrollArea):
     def _ink_at(self, pos: QPointF) -> Ink | None:
         """Tratto di PieDF sotto il punto della vista (quelli di altri programmi non contano)."""
         page = self.page_at(pos)
-        if page is None or not self._editable():
+        if page is None or not self._annotations_editable():
             return None
         pt = self.to_page_point(page, pos)
         return self._annotations.ink_at(page, (pt.x(), pt.y()), INK_HIT_PX / self._scale())
