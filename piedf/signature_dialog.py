@@ -34,11 +34,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from piedf.i18n import tr
 from piedf.ink import smooth_points
 from piedf.signatures import Kind, Signature, SignatureStore, finalize, remove_background
 
-INK_COLORS = {"Nero": QColor("#111111"), "Blu": QColor("#1a3d8f")}
-STROKE_WIDTHS = {"Sottile": 2.0, "Medio": 3.2, "Spesso": 5.0}
+INK_COLORS = {tr("Black"): QColor("#111111"), tr("Blue"): QColor("#1a3d8f")}
+STROKE_WIDTHS = {tr("Thin"): 2.0, tr("Medium"): 3.2, tr("Thick"): 5.0}
 # Il disegno si esporta a risoluzione tripla rispetto allo schermo, per una firma nitida in stampa.
 EXPORT_SCALE = 3
 # Font calligrafici presenti in ogni Windows 10/11: nessun font da includere nell'exe.
@@ -122,8 +123,8 @@ class SignaturePad(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_AcceptTouchEvents, False)  # il tocco arriva come mouse
         self._strokes: list[list[QPointF]] = []
         self._drawing = False
-        self.color = INK_COLORS["Nero"]
-        self.stroke_width = STROKE_WIDTHS["Medio"]
+        self.color = INK_COLORS[tr("Black")]
+        self.stroke_width = STROKE_WIDTHS[tr("Medium")]
 
     def is_empty(self) -> bool:
         return not self._strokes
@@ -197,7 +198,7 @@ class SignaturePad(QWidget):
         painter.drawText(24, y - 6, "×")
         if self.is_empty():
             painter.drawText(self.rect().adjusted(0, 0, 0, -self.height() // 2),
-                             Qt.AlignmentFlag.AlignCenter, "Firma qui con mouse, penna o dito")
+                             Qt.AlignmentFlag.AlignCenter, tr("Sign here with mouse, pen or finger"))
         self._draw_strokes(painter)
 
     def to_image(self) -> QImage | None:
@@ -236,18 +237,18 @@ class DrawTab(QWidget):
         self.color_box.addItems(INK_COLORS)
         self.width_box = QComboBox()
         self.width_box.addItems(STROKE_WIDTHS)
-        self.width_box.setCurrentText("Medio")
+        self.width_box.setCurrentText(tr("Medium"))
         for box in (self.color_box, self.width_box):
             box.currentTextChanged.connect(self._update_style)
-        undo = QPushButton("Annulla tratto")
+        undo = QPushButton(tr("Undo Stroke"))
         undo.clicked.connect(self.pad.undo)
-        clear = QPushButton("Cancella")
+        clear = QPushButton(tr("Clear"))
         clear.clicked.connect(self.pad.clear)
 
         controls = QHBoxLayout()
-        controls.addWidget(QLabel("Colore:"))
+        controls.addWidget(QLabel(tr("Color:")))
         controls.addWidget(self.color_box)
-        controls.addWidget(QLabel("Tratto:"))
+        controls.addWidget(QLabel(tr("Stroke:")))
         controls.addWidget(self.width_box)
         controls.addStretch()
         controls.addWidget(undo)
@@ -296,7 +297,7 @@ class TypeTab(QWidget):
     def __init__(self) -> None:
         super().__init__()
         self.name = QLineEdit()
-        self.name.setPlaceholderText("Scrivi il tuo nome")
+        self.name.setPlaceholderText(tr("Type your name"))
         self.name.textChanged.connect(self._refresh)
 
         self.fonts = QListWidget()
@@ -318,11 +319,11 @@ class TypeTab(QWidget):
         self.color_box.addItems(INK_COLORS)
         self.color_box.currentTextChanged.connect(self._refresh)
 
-        self.preview = PreviewLabel("L'anteprima comparirà qui")
+        self.preview = PreviewLabel(tr("The preview will appear here"))
 
         top = QHBoxLayout()
         top.addWidget(self.name, 1)
-        top.addWidget(QLabel("Colore:"))
+        top.addWidget(QLabel(tr("Color:")))
         top.addWidget(self.color_box)
 
         layout = QVBoxLayout(self)
@@ -361,14 +362,14 @@ class ImageTab(QWidget):
         super().__init__()
         self._source: QImage | None = None
 
-        choose = QPushButton("Scegli immagine…")
+        choose = QPushButton(tr("Choose Image…"))
         choose.clicked.connect(self._choose)
-        self.file_label = QLabel("Una foto o scansione della firma su sfondo chiaro (PNG, JPG)")
+        self.file_label = QLabel(tr("A photo or scan of the signature on a light background (PNG, JPG)"))
         self.file_label.setStyleSheet("color: gray")
-        self.transparent = QCheckBox("Rendi trasparente lo sfondo chiaro")
+        self.transparent = QCheckBox(tr("Make the light background transparent"))
         self.transparent.setChecked(True)
         self.transparent.toggled.connect(self._refresh)
-        self.preview = PreviewLabel("Nessuna immagine")
+        self.preview = PreviewLabel(tr("No image"))
 
         top = QHBoxLayout()
         top.addWidget(choose)
@@ -381,7 +382,7 @@ class ImageTab(QWidget):
 
     def _choose(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
-            self, "Scegli l'immagine della firma", "", "Immagini (*.png *.jpg *.jpeg *.bmp)"
+            self, tr("Choose the Signature Image"), "", tr("Images (*.png *.jpg *.jpeg *.bmp)")
         )
         if path:
             self.load(path)
@@ -389,7 +390,7 @@ class ImageTab(QWidget):
     def load(self, path: str) -> bool:
         image = QImage(path)
         if image.isNull():
-            QMessageBox.warning(self, "Immagine non valida", f"Impossibile leggere «{Path(path).name}».")
+            QMessageBox.warning(self, tr("Invalid Image"), tr("Unable to read “{name}”.", name=Path(path).name))
             return False
         if max(image.width(), image.height()) > MAX_SOURCE_SIDE:
             image = image.scaled(MAX_SOURCE_SIDE, MAX_SOURCE_SIDE, Qt.AspectRatioMode.KeepAspectRatio,
@@ -422,13 +423,13 @@ class SignatureDialog(QDialog):
 
     def __init__(self, store: SignatureStore, kind: Kind = Kind.SIGNATURE, parent=None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Crea firma")
+        self.setWindowTitle(tr("Create Signature"))
         self._store = store
         self.saved: Signature | None = None
 
         self.kind_group = QButtonGroup(self)
         kind_row = QHBoxLayout()
-        kind_row.addWidget(QLabel("Tipo:"))
+        kind_row.addWidget(QLabel(tr("Type:")))
         for k in Kind:
             radio = QRadioButton(k.label)
             radio.setChecked(k is kind)
@@ -441,17 +442,17 @@ class SignatureDialog(QDialog):
         self.type_tab = TypeTab()
         self.image_tab = ImageTab()
         self.tabs = QTabWidget()
-        self.tabs.addTab(self.draw_tab, "Disegna")
-        self.tabs.addTab(self.type_tab, "Scrivi")
-        self.tabs.addTab(self.image_tab, "Immagine")
+        self.tabs.addTab(self.draw_tab, tr("Draw"))
+        self.tabs.addTab(self.type_tab, tr("Type"))
+        self.tabs.addTab(self.image_tab, tr("Image"))
         for tab in (self.draw_tab, self.type_tab, self.image_tab):
             tab.changed.connect(self._update_buttons)
         self.tabs.currentChanged.connect(self._update_buttons)
 
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save
                                         | QDialogButtonBox.StandardButton.Cancel)
-        self.buttons.button(QDialogButtonBox.StandardButton.Save).setText("Salva")
-        self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Annulla")
+        self.buttons.button(QDialogButtonBox.StandardButton.Save).setText(tr("Save"))
+        self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(tr("Cancel"))
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
 
@@ -478,11 +479,11 @@ class SignatureDialog(QDialog):
     def accept(self) -> None:
         image = self.tabs.currentWidget().to_image()
         if image is None:
-            QMessageBox.warning(self, "Firma vuota", "Non c'è niente da salvare: la firma è vuota.")
+            QMessageBox.warning(self, tr("Empty Signature"), tr("There is nothing to save: the signature is empty."))
             return
         try:
             self.saved = self._store.add(image, self.kind)
         except OSError as e:
-            QMessageBox.critical(self, "Impossibile salvare", str(e))
+            QMessageBox.critical(self, tr("Unable to Save"), str(e))
             return
         super().accept()

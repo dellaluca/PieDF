@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from piedf import data_import
+from piedf.i18n import ntr, tr
 from piedf.signature_dialog import SignatureDialog
 from piedf.signatures import Kind, Signature, SignatureStore
 
@@ -45,15 +46,15 @@ def choose_data_folder(parent) -> Path | None:
     restituisce la sua `data`. Una cartella non valida avvisa e riapre la scelta; Annulla = None."""
     start = ""
     while True:
-        folder = QFileDialog.getExistingDirectory(parent, "Scegli la cartella di PieDF", start)
+        folder = QFileDialog.getExistingDirectory(parent, tr("Choose the PieDF Folder"), start)
         if not folder:
             return None
         source = data_import.resolve_source(Path(folder))
         if source is not None:
             return source
-        QMessageBox.warning(parent, "Cartella non valida",
-                            "Qui non ci sono firme né impostazioni di PieDF. Scegli la cartella che "
-                            "contiene PieDF.exe, oppure la sua cartella «data».")
+        QMessageBox.warning(parent, tr("Invalid Folder"),
+                            tr("There are no PieDF signatures or settings here. Choose the "
+                                "folder that contains PieDF.exe, or its “data” folder."))
         start = folder
 
 
@@ -62,7 +63,7 @@ class SignatureManager(QDialog):
 
     def __init__(self, store: SignatureStore, parent=None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Le mie firme")
+        self.setWindowTitle(tr("My Signatures"))
         self._store = store
         self.lists: dict[Kind, QListWidget] = {}
 
@@ -70,7 +71,7 @@ class SignatureManager(QDialog):
         for kind in Kind:
             header = QHBoxLayout()
             title = QLabel(f"<b>{kind.label}</b>")
-            new = QPushButton("Nuova firma…" if kind is Kind.SIGNATURE else "Nuove iniziali…")
+            new = QPushButton(tr("New Signature…") if kind is Kind.SIGNATURE else tr("New Initials…"))
             new.clicked.connect(lambda _=False, k=kind: self.create(k))
             header.addWidget(title)
             header.addStretch()
@@ -90,12 +91,12 @@ class SignatureManager(QDialog):
             self.lists[kind] = widget
             layout.addWidget(widget)
 
-        self.delete_button = QPushButton("Elimina")
+        self.delete_button = QPushButton(tr("Delete"))
         self.delete_button.clicked.connect(self.delete_selected)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-        buttons.button(QDialogButtonBox.StandardButton.Close).setText("Chiudi")
+        buttons.button(QDialogButtonBox.StandardButton.Close).setText(tr("Close"))
         buttons.addButton(self.delete_button, QDialogButtonBox.ButtonRole.ActionRole)
-        self.import_button = QPushButton("Importa firme…")
+        self.import_button = QPushButton(tr("Import Signatures…"))
         self.import_button.clicked.connect(self.import_signatures)
         buttons.addButton(self.import_button, QDialogButtonBox.ButtonRole.ActionRole)
         buttons.rejected.connect(self.reject)
@@ -114,7 +115,7 @@ class SignatureManager(QDialog):
                 item.setToolTip(signature.path.name)
                 widget.addItem(item)
             if not signatures:
-                placeholder = QListWidgetItem("Nessuna ancora salvata")
+                placeholder = QListWidgetItem(tr("None saved yet"))
                 placeholder.setFlags(Qt.ItemFlag.NoItemFlags)
                 widget.addItem(placeholder)
         self.delete_button.setEnabled(False)
@@ -150,20 +151,20 @@ class SignatureManager(QDialog):
         try:
             imported, present = data_import.import_signatures(source, self._store.directory.parent)
         except OSError as e:
-            QMessageBox.warning(self, "Importa firme", f"Impossibile importare le firme: {e}")
+            QMessageBox.warning(self, tr("Import Signatures"), tr("Unable to import the signatures: {error}", error=e))
             return
         self.refresh()
-        first = f"Importate {imported} firme" if imported != 1 else "Importata 1 firma"
-        second = "1 era già presente" if present == 1 else f"{present} erano già presenti"
-        QMessageBox.information(self, "Importa firme", f"{first}, {second}.")
+        first = ntr("Imported {n} signature", "Imported {n} signatures", imported)
+        second = ntr("{n} was already there", "{n} were already there", present)
+        QMessageBox.information(self, tr("Import Signatures"), tr("{imported}, {present}.", imported=first, present=second))
 
     def delete_selected(self) -> None:
         signature = self.selected()
         if signature is None:
             return
         answer = QMessageBox.question(
-            self, "Elimina",
-            "Eliminare questa firma?" if signature.kind is Kind.SIGNATURE else "Eliminare queste iniziali?",
+            self, tr("Delete"),
+            tr("Delete this signature?") if signature.kind is Kind.SIGNATURE else tr("Delete these initials?"),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         )
         if answer == QMessageBox.StandardButton.Yes:

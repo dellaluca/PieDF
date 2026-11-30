@@ -15,6 +15,7 @@ from PySide6.QtCore import QRect, Qt
 from PySide6.QtGui import QImage, QPainter
 
 from piedf import paths
+from piedf.i18n import tr
 
 # Le firme si salvano al massimo a questa larghezza: abbastanza per la stampa
 # di una firma (circa 6 cm a 300 dpi) senza file inutilmente grandi.
@@ -29,7 +30,7 @@ class Kind(Enum):
 
     @property
     def label(self) -> str:
-        return "Firma" if self is Kind.SIGNATURE else "Iniziali"
+        return tr("Signature") if self is Kind.SIGNATURE else tr("Initials")
 
 
 @dataclass(frozen=True)
@@ -66,7 +67,7 @@ class SignatureStore:
         name = f"{kind.value}_{datetime.now():%Y%m%d_%H%M%S}_{uuid.uuid4().hex[:6]}.png"
         path = self.directory / name
         if not image.save(str(path), "PNG"):
-            raise OSError(f"Impossibile salvare la firma in {path}")
+            raise OSError(tr("Unable to save the signature in {path}", path=path))
         return Signature(path, kind)
 
     def delete(self, signature: Signature) -> None:

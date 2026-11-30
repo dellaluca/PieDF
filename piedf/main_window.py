@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (
     QWidgetAction,
 )
 
-from piedf import certificates, data_import, paths, fonts
+from piedf import certificates, data_import, fonts, i18n, paths
 from piedf.about_dialog import AboutDialog
 from piedf.certificates_dialog import DEFAULT_KEY, CertificatesDialog, ask_foreign, import_certificate
 from piedf.annotations import (
@@ -53,6 +53,7 @@ from piedf.annotations import (
 from piedf.document import OpenError, PasswordRequired, PdfDocument, TextBox, open_document
 from piedf.external import open_external
 from piedf.forms import FormValues
+from piedf.i18n import ntr, tr
 from piedf.locking import LockDialog, SealCheckJob, SealJob, SignDialog, SignJob, ask_seal_name
 from piedf.page_ops import MAIN, PageRef
 from piedf.page_organizer import PageJob, PageOrganizer, open_with_password, run_with_progress
@@ -76,33 +77,34 @@ MAX_RECENT = 10
 MAX_RECENT_FONTS = 5
 MISSING_FONT_ROLE = Qt.ItemDataRole.UserRole + 1  # voce del font di una casella che qui non è installato
 FONTS_RETRY_MS = 200  # l'elenco dei font lo legge un processo: finché non è pronto ci sono solo i tre standard
-FONTS_LOADING = "Caricamento dei font…"
+FONTS_LOADING = tr("Loading fonts…")
 POSITION_SAVE_MS = 30_000
 FIT_NAMES = {FitMode.WIDTH: "width", FitMode.PAGE: "page", FitMode.NONE: None}
-FIT_LABELS = {FitMode.WIDTH: "Adatta larghezza", FitMode.PAGE: "Adatta pagina"}
+FIT_LABELS = {FitMode.WIDTH: tr("Fit Width"), FitMode.PAGE: tr("Fit Page")}
 ZOOM_PRESETS = [50, 75, 100, 125, 150, 200, 300, 400]
 MENU_THUMB = QSize(160, 52)
-PLACING_HINT = "Clic per posizionare la firma · Esc per annullare"
-TEXT_HINT = "Clic sulla pagina per scrivere · Esc per annullare"
-DATE_HINT = "Clic sulla pagina per inserire la data · Esc per annullare"
-DRAW_HINT = "Trascina sulla pagina per disegnare · Esc per finire"
-ERASER_HINT = "Clic o trascina su un tratto per cancellarlo · Esc per finire"
-COPY_HINT = "Copia del testo…"
+PLACING_HINT = tr("Click to place the signature · Esc to cancel")
+TEXT_HINT = tr("Click on the page to type · Esc to cancel")
+DATE_HINT = tr("Click on the page to insert the date · Esc to cancel")
+DRAW_HINT = tr("Drag on the page to draw · Esc to finish")
+ERASER_HINT = tr("Click or drag over a stroke to erase it · Esc to finish")
+COPY_HINT = tr("Copying text…")
 COPY_DIALOG_MS = 500  # una copia che dura di più mostra l'avanzamento, con Annulla
-ALIGN_LABELS = ["Sinistra", "Centro", "Destra"]
-FORM_MESSAGE = "Questo documento contiene campi compilabili."
-NOT_INSTALLED = "{} (non installato)"
-FONT_FALLBACK = "Il font «{}» non è installato e non ha tutti i caratteri del testo: la casella usa Helvetica."
-XFA_MESSAGE = "Questo modulo usa una tecnologia (XFA) che PieDF non supporta: i campi non si possono compilare."
+ALIGN_LABELS = [tr("Left"), tr("Center"), tr("Right")]
+FORM_MESSAGE = tr("This document contains fillable fields.")
+NOT_INSTALLED = tr("{} (not installed)")
+FONT_FALLBACK = tr("The font “{}” is not installed and does not have all the characters of the text: the box "
+    "uses Helvetica.")
+XFA_MESSAGE = tr("This form uses a technology (XFA) that PieDF does not support: the fields cannot be filled in.")
 MAX_HISTORY = 50
 SIDEBAR_WIDTH = 220  # px logici, larghezza del pannello laterale la prima volta
-SAVE_FIRST = "Salva o scarta le modifiche prima di organizzare le pagine."
+SAVE_FIRST = tr("Save or discard the changes before organizing the pages.")
 # Modalità firma (#74): PDF con firme digitali, non bloccato.
-SIGNED_TIP = "Il documento ha firme digitali: questa modifica le renderebbe non valide"
-SIGNING_TEXT = "Questo documento ha già {}: puoi compilare i campi e aggiungere la tua firma digitale."
-ASK_VISIBLE = ("Vuoi che la firma digitale abbia anche una firma visibile? Piazzala sul documento, "
-               "poi scegli di nuovo Firma digitalmente.")
-CHOOSE_VISIBLE = "Seleziona la firma visiva da collegare alla firma digitale."
+SIGNED_TIP = tr("The document has digital signatures: this change would invalidate them")
+SIGNING_TEXT = tr("This document already has {}: you can fill in the fields and add your digital signature.")
+ASK_VISIBLE = (tr("Do you want the digital signature to have a visible signature too? Place it on the "
+    "document, then choose Sign Digitally again."))
+CHOOSE_VISIBLE = tr("Select the visual signature to link to the digital signature.")
 SEAL_BAR_STYLE = "#seal_bar { background: #e8f0fe; border-bottom: 1px solid #c6d4f0; }"
 SEAL_BAR_ALERT = "#seal_bar { background: #fde7e7; border-bottom: 1px solid #f0b4b4; } #seal_bar QLabel { color: #b3261e; }"
 
@@ -241,43 +243,43 @@ class MainWindow(QMainWindow):
         return action
 
     def _build_actions(self) -> None:
-        self.act_open = self._action("&Apri…", self._choose_file, [QKeySequence.StandardKey.Open])
-        self.act_save = self._action("&Salva", self.save, [QKeySequence.StandardKey.Save])
-        self.act_save_as = self._action("Salva &con nome…", self.save_as, ["Ctrl+Shift+S"])
-        self.act_lock = self._action("Salva e &blocca…", self.save_and_lock)
-        self.act_sign_digital = self._action("&Firma digitalmente…", self.sign_digitally)
-        self.act_print = self._action("S&tampa…", self.print_document, [QKeySequence.StandardKey.Print])
-        self.act_close = self._action("&Chiudi", self.close_document, ["Ctrl+W"])
+        self.act_open = self._action(tr("&Open…"), self._choose_file, [QKeySequence.StandardKey.Open])
+        self.act_save = self._action(tr("&Save"), self.save, [QKeySequence.StandardKey.Save])
+        self.act_save_as = self._action(tr("Save &As…"), self.save_as, ["Ctrl+Shift+S"])
+        self.act_lock = self._action(tr("Save and &Lock…"), self.save_and_lock)
+        self.act_sign_digital = self._action(tr("Sign &Digitally…"), self.sign_digitally)
+        self.act_print = self._action(tr("&Print…"), self.print_document, [QKeySequence.StandardKey.Print])
+        self.act_close = self._action(tr("&Close"), self.close_document, ["Ctrl+W"])
         # StandardKey.Quit non ha una scorciatoia su Windows.
-        self.act_quit = self._action("&Esci", self.close, ["Ctrl+Q"])
+        self.act_quit = self._action(tr("E&xit"), self.close, ["Ctrl+Q"])
 
-        self.act_zoom_in = self._action("Zoom &avanti", self.view.zoom_in, ["Ctrl++", "Ctrl+="])
-        self.act_zoom_out = self._action("Zoom &indietro", self.view.zoom_out, ["Ctrl+-"])
-        self.act_actual = self._action("&Dimensione reale", lambda: self.view.set_zoom(1.0), ["Ctrl+1"])
+        self.act_zoom_in = self._action(tr("Zoom &In"), self.view.zoom_in, ["Ctrl++", "Ctrl+="])
+        self.act_zoom_out = self._action(tr("Zoom &Out"), self.view.zoom_out, ["Ctrl+-"])
+        self.act_actual = self._action(tr("&Actual Size"), lambda: self.view.set_zoom(1.0), ["Ctrl+1"])
         self.act_fit_page = self._action(
-            "Adatta &pagina", lambda: self.view.set_fit_mode(FitMode.PAGE), ["Ctrl+0"]
+            tr("Fit &Page"), lambda: self.view.set_fit_mode(FitMode.PAGE), ["Ctrl+0"]
         )
         self.act_fit_width = self._action(
-            "Adatta &larghezza", lambda: self.view.set_fit_mode(FitMode.WIDTH), ["Ctrl+2"]
+            tr("Fit &Width"), lambda: self.view.set_fit_mode(FitMode.WIDTH), ["Ctrl+2"]
         )
         self.act_prev = self._action(
-            "Pagina &precedente", lambda: self.view.go_to_page(self.view.current_page - 1), ["Ctrl+PgUp"]
+            tr("&Previous Page"), lambda: self.view.go_to_page(self.view.current_page - 1), ["Ctrl+PgUp"]
         )
         self.act_next = self._action(
-            "Pagina &successiva", lambda: self.view.go_to_page(self.view.current_page + 1), ["Ctrl+PgDown"]
+            tr("&Next Page"), lambda: self.view.go_to_page(self.view.current_page + 1), ["Ctrl+PgDown"]
         )
-        self.act_goto = self._action("&Vai a pagina…", self._focus_page_box, ["Ctrl+G"])
-        self.act_back = self._action("I&ndietro", self.go_back, ["Alt+Left"])
-        self.act_text = self._action("Aggiungi &testo", self.view.start_text_tool, ["Ctrl+T"])
+        self.act_goto = self._action(tr("&Go to Page…"), self._focus_page_box, ["Ctrl+G"])
+        self.act_back = self._action(tr("&Back"), self.go_back, ["Alt+Left"])
+        self.act_text = self._action(tr("Add &Text"), self.view.start_text_tool, ["Ctrl+T"])
         self.act_date = self._action(
-            "Aggiungi &data", lambda: self.view.start_text_tool(QDate.currentDate().toString("dd/MM/yyyy"))
+            tr("Add &Date"), lambda: self.view.start_text_tool(QDate.currentDate().toString("dd/MM/yyyy"))
         )
-        self.act_forward = self._action("A&vanti", self.go_forward, ["Alt+Right"])
-        self.act_find = self._action("&Trova…", self.search_bar.open_bar, [QKeySequence.StandardKey.Find])
-        self.act_find_next = self._action("Trova &successivo", self.search_bar.next, ["F3"])
-        self.act_find_prev = self._action("Trova &precedente", self.search_bar.previous, ["Shift+F3"])
+        self.act_forward = self._action(tr("F&orward"), self.go_forward, ["Alt+Right"])
+        self.act_find = self._action(tr("&Find…"), self.search_bar.open_bar, [QKeySequence.StandardKey.Find])
+        self.act_find_next = self._action(tr("Find &Next"), self.search_bar.next, ["F3"])
+        self.act_find_prev = self._action(tr("Find &Previous"), self.search_bar.previous, ["Shift+F3"])
         # Disegna: accende l'ultimo strumento usato, o lo spegne (come Esc).
-        self.act_draw = self._action("&Disegna", self._toggle_draw, ["Ctrl+D"])
+        self.act_draw = self._action(tr("&Draw"), self._toggle_draw, ["Ctrl+D"])
         self.act_draw.setCheckable(True)
         self.draw_actions = {}
         self._draw_group = QActionGroup(self)
@@ -289,26 +291,26 @@ class MainWindow(QMainWindow):
             self._draw_group.addAction(action)
             self.draw_actions[tool] = action
 
-        self.act_organize = self._action("&Organizza pagine…", lambda: self.organize_pages(), ["Ctrl+Shift+O"])
-        self.act_merge = self._action("&Unisci PDF…", self.merge_files)
-        self.act_rotate_left = self._action("Ruota pagina corrente a &sinistra", lambda: self.rotate_current(-90))
-        self.act_rotate_right = self._action("Ruota pagina corrente a &destra", lambda: self.rotate_current(90))
+        self.act_organize = self._action(tr("&Organize Pages…"), lambda: self.organize_pages(), ["Ctrl+Shift+O"])
+        self.act_merge = self._action(tr("&Merge PDFs…"), self.merge_files)
+        self.act_rotate_left = self._action(tr("Rotate Current Page &Left"), lambda: self.rotate_current(-90))
+        self.act_rotate_right = self._action(tr("Rotate Current Page &Right"), lambda: self.rotate_current(90))
         # Solo a schermo: il file non cambia (al contrario di "Ruota pagina corrente").
-        self.act_view_right = self._action("&Ruota vista a destra", lambda: self.view.rotate_view(90), ["Ctrl+Shift++"])
-        self.act_view_left = self._action("Ruota vista a s&inistra", lambda: self.view.rotate_view(-90), ["Ctrl+Shift+-"])
-        self.act_sidebar = self._action("Pannello &laterale", self._set_sidebar, ["F4"])
+        self.act_view_right = self._action(tr("&Rotate View Right"), lambda: self.view.rotate_view(90), ["Ctrl+Shift++"])
+        self.act_view_left = self._action(tr("Rotate View &Left"), lambda: self.view.rotate_view(-90), ["Ctrl+Shift+-"])
+        self.act_sidebar = self._action(tr("Side &Panel"), self._set_sidebar, ["F4"])
         self.act_sidebar.setCheckable(True)
 
         # Il testo segue l'ultimo comando: "Annulla spostamento firma".
         stack = self.placements.undo_stack
-        self.act_undo = stack.createUndoAction(self, "Annulla")
+        self.act_undo = stack.createUndoAction(self, tr("Undo"))
         self.act_undo.setShortcuts([QKeySequence("Ctrl+Z")])
-        self.act_redo = stack.createRedoAction(self, "Ripeti")
+        self.act_redo = stack.createRedoAction(self, tr("Redo"))
         self.act_redo.setShortcuts([QKeySequence("Ctrl+Y"), QKeySequence("Ctrl+Shift+Z")])
         self.addAction(self.act_undo)
         self.addAction(self.act_redo)
-        self.act_copy = self._action("&Copia", self.copy_text, [QKeySequence.StandardKey.Copy])
-        self.act_select_all = self._action("Seleziona &tutto", self.select_all_text, [QKeySequence.StandardKey.SelectAll])
+        self.act_copy = self._action(tr("&Copy"), self.copy_text, [QKeySequence.StandardKey.Copy])
+        self.act_select_all = self._action(tr("Select &All"), self.select_all_text, [QKeySequence.StandardKey.SelectAll])
 
         self._doc_actions = [
             self.act_save_as, self.act_lock, self.act_sign_digital, self.act_print, self.act_close, self.act_zoom_in, self.act_zoom_out, self.act_actual,
@@ -320,10 +322,10 @@ class MainWindow(QMainWindow):
         ]
 
     def _build_menu(self) -> None:
-        file_menu = self.menuBar().addMenu("&File")
+        file_menu = self.menuBar().addMenu(tr("&File"))
         self._file_menu = file_menu
         file_menu.addAction(self.act_open)
-        self._recent_menu = file_menu.addMenu("File &recenti")
+        self._recent_menu = file_menu.addMenu(tr("&Recent Files"))
         self._recent_menu.aboutToShow.connect(self._fill_recent_menu)
         file_menu.addSeparator()
         file_menu.addAction(self.act_save)
@@ -337,7 +339,7 @@ class MainWindow(QMainWindow):
         file_menu.addSeparator()
         file_menu.addAction(self.act_quit)
 
-        edit_menu = self.menuBar().addMenu("&Modifica")
+        edit_menu = self.menuBar().addMenu(tr("&Edit"))
         edit_menu.addAction(self.act_undo)
         edit_menu.addAction(self.act_redo)
         edit_menu.addSeparator()
@@ -348,7 +350,7 @@ class MainWindow(QMainWindow):
         edit_menu.addAction(self.act_find_next)
         edit_menu.addAction(self.act_find_prev)
 
-        view_menu = self.menuBar().addMenu("&Visualizza")
+        view_menu = self.menuBar().addMenu(tr("&View"))
         view_menu.addAction(self.act_sidebar)
         view_menu.addSeparator()
         for action in (self.act_zoom_in, self.act_zoom_out, self.act_actual):
@@ -365,8 +367,10 @@ class MainWindow(QMainWindow):
         view_menu.addSeparator()
         view_menu.addAction(self.act_back)
         view_menu.addAction(self.act_forward)
+        view_menu.addSeparator()
+        self._build_language_menu(view_menu)
 
-        pages_menu = self.menuBar().addMenu("&Pagine")
+        pages_menu = self.menuBar().addMenu(tr("&Pages"))
         self._pages_menu = pages_menu
         pages_menu.addAction(self.act_organize)
         pages_menu.addAction(self.act_merge)
@@ -374,16 +378,16 @@ class MainWindow(QMainWindow):
         pages_menu.addAction(self.act_rotate_left)
         pages_menu.addAction(self.act_rotate_right)
 
-        sign_menu = self.menuBar().addMenu("&Strumenti")
+        sign_menu = self.menuBar().addMenu(tr("&Tools"))
         self._tools_menu = sign_menu
-        self._insert_sign_menu = sign_menu.addMenu("&Inserisci firma")
+        self._insert_sign_menu = sign_menu.addMenu(tr("&Insert Signature"))
         self._insert_sign_menu.aboutToShow.connect(lambda: self._fill_sign_menu(self._insert_sign_menu))
         sign_menu.addSeparator()
-        sign_menu.addAction("Crea &firma…", lambda: self.create_signature(Kind.SIGNATURE))
-        sign_menu.addAction("Crea &iniziali…", lambda: self.create_signature(Kind.INITIALS))
+        sign_menu.addAction(tr("Create &Signature…"), lambda: self.create_signature(Kind.SIGNATURE))
+        sign_menu.addAction(tr("Create &Initials…"), lambda: self.create_signature(Kind.INITIALS))
         sign_menu.addSeparator()
-        sign_menu.addAction("&Gestisci firme…", self.manage_signatures)
-        sign_menu.addAction("&Certificati…", self.manage_certificates)
+        sign_menu.addAction(tr("&Manage Signatures…"), self.manage_signatures)
+        sign_menu.addAction(tr("&Certificates…"), self.manage_certificates)
         sign_menu.addSeparator()
         sign_menu.addAction(self.act_text)
         sign_menu.addAction(self.act_date)
@@ -392,11 +396,39 @@ class MainWindow(QMainWindow):
         sign_menu.addAction(self.act_draw)
         sign_menu.addMenu(self.draw_menu)
 
-        help_menu = self.menuBar().addMenu("&Aiuto")
-        help_menu.addAction("&Informazioni su PieDF…", lambda: AboutDialog(self).exec())
+        help_menu = self.menuBar().addMenu(tr("&Help"))
+        help_menu.addAction(tr("&About PieDF…"), lambda: AboutDialog(self).exec())
+
+    def _build_language_menu(self, parent: QMenu) -> None:
+        """View › Language (#65): automatic (the system language) or one of the dictionaries in
+        `piedf/locales`. Saved in `settings.ini` (`ui/language`), applied at the next start."""
+        menu = parent.addMenu(tr("&Language"))
+        self.language_menu = menu
+        group = QActionGroup(self)
+        saved = str(self._settings.value(i18n.SETTING, i18n.AUTO))
+        choices = [(i18n.AUTO, tr("Automatic (system language)"))] + list(i18n.available().items())
+        for code, name in choices:
+            action = QAction(name, self)
+            action.setCheckable(True)
+            action.setData(code)
+            action.setChecked(code == saved or (code == i18n.AUTO and saved not in i18n.available()))
+            action.triggered.connect(lambda _=False, c=code: self.set_language(c))
+            group.addAction(action)
+            menu.addAction(action)
+            if code == i18n.AUTO:
+                menu.addSeparator()
+
+    def set_language(self, code: str) -> None:
+        """Saves the interface language; it applies from the next start."""
+        if code == str(self._settings.value(i18n.SETTING, i18n.AUTO)):
+            return
+        self._settings.setValue(i18n.SETTING, code)
+        self._settings.sync()
+        if i18n.resolve(code, use_env=False) != i18n.language():
+            self.statusBar().showMessage(tr("The new language will be used the next time PieDF starts."), 10000)
 
     def _build_toolbar(self) -> None:
-        bar = QToolBar("Strumenti")
+        bar = QToolBar(tr("Tools"))
         bar.setMovable(False)
         bar.setFloatable(False)
         # Finché non ci sono icone (#8), i simboli ◀ ▶ − + vanno ingranditi per essere leggibili.
@@ -442,23 +474,23 @@ class MainWindow(QMainWindow):
         self._sign_menu = QMenu(self)
         self._sign_menu.aboutToShow.connect(lambda: self._fill_sign_menu(self._sign_menu))
         self.sign_button = QToolButton()
-        self.sign_button.setText("Firma ▾")
-        self.sign_button.setToolTip("Metti una firma sul documento")
+        self.sign_button.setText(tr("Sign ▾"))
+        self.sign_button.setToolTip(tr("Put a signature on the document"))
         self.sign_button.setMenu(self._sign_menu)
         self.sign_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         # La freccia è già nel testo.
         self.sign_button.setStyleSheet("QToolButton::menu-indicator { image: none; }")
         bar.addWidget(self.sign_button)
         self.act_text.setIconText("T")
-        self.act_text.setToolTip("Aggiungi testo (Ctrl+T)")
-        self.act_date.setIconText("Data")
-        self.act_date.setToolTip("Aggiungi la data di oggi")
+        self.act_text.setToolTip(tr("Add text (Ctrl+T)"))
+        self.act_date.setIconText(tr("Date"))
+        self.act_date.setToolTip(tr("Add today's date"))
         bar.addAction(self.act_text)
         bar.addAction(self.act_date)
         # Clic sul pulsante: accende o spegne il disegno; la freccia apre strumenti e colori.
         self.draw_button = QToolButton()
         self.draw_button.setDefaultAction(self.act_draw)
-        self.draw_button.setToolTip("Disegna a mano libera: penna, evidenziatore, gomma (Ctrl+D)")
+        self.draw_button.setToolTip(tr("Draw freehand: pen, highlighter, eraser (Ctrl+D)"))
         self.draw_button.setMenu(self.draw_menu)
         self.draw_button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
         bar.addWidget(self.draw_button)
@@ -485,22 +517,22 @@ class MainWindow(QMainWindow):
 
     def _build_draw_menu(self) -> None:
         """Strumenti di disegno, colori e spessori: scegliere un colore accende il suo strumento."""
-        menu = QMenu("Strumenti di &disegno", self)
+        menu = QMenu(tr("&Drawing Tools"), self)
         for action in self.draw_actions.values():
             menu.addAction(action)
         menu.addSeparator()
         self.draw_option_actions = {}
         for title, key, options, tool in (
-            ("Colore penna", "pen_color", PEN_COLORS, PEN),
-            ("Spessore penna", "pen_width", PEN_WIDTHS, PEN),
-            ("Colore evidenziatore", "highlighter_color", HIGHLIGHTER_COLORS, HIGHLIGHTER),
+            (tr("Pen Color"), "pen_color", PEN_COLORS, PEN),
+            (tr("Pen Thickness"), "pen_width", PEN_WIDTHS, PEN),
+            (tr("Highlighter Color"), "highlighter_color", HIGHLIGHTER_COLORS, HIGHLIGHTER),
         ):
             submenu = menu.addMenu(title)
             group = QActionGroup(self)
             for value, label in options.items():
                 action = QAction(label, self)
                 if key == "pen_width":
-                    action.setText(f"{label} ({value:g} pt)")
+                    action.setText(tr("{label} ({value:g} pt)", label=label, value=value))
                 else:
                     swatch = QPixmap(12, 12)
                     swatch.fill(QColor(value))
@@ -565,7 +597,7 @@ class MainWindow(QMainWindow):
         Sta sopra la vista, in alto a destra: comparendo non sposta le pagine (né la casella
         che si sta trascinando).
         """
-        bar = QToolBar("Testo", self.view)
+        bar = QToolBar(tr("Text"), self.view)
         bar.setObjectName("text_bar")
         bar.setStyleSheet("#text_bar { background: palette(window); border: 1px solid palette(mid); border-radius: 3px; }")
         self.text_bar = bar
@@ -761,7 +793,7 @@ class MainWindow(QMainWindow):
         self.form_label = QLabel(FORM_MESSAGE)
         layout.addWidget(self.form_label)
         layout.addStretch()
-        self.highlight_button = QPushButton("Evidenzia campi")
+        self.highlight_button = QPushButton(tr("Highlight Fields"))
         self.highlight_button.setCheckable(True)
         self.highlight_button.setChecked(self._settings.value("highlight_fields", True, type=bool))
         self.highlight_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -814,8 +846,7 @@ class MainWindow(QMainWindow):
         if self._locked:
             self._show_seal(CHECKING_TEXT)
         elif self._signing:
-            what = "1 firma digitale" if count == 1 else f"{count} firme digitali"
-            self._show_seal(SIGNING_TEXT.format(what))
+            self._show_seal(SIGNING_TEXT.format(ntr("{n} digital signature", "{n} digital signatures", count)))
         else:
             self._show_seal(None)
         if not self._locked and not count:
@@ -846,8 +877,8 @@ class MainWindow(QMainWindow):
         if not count:
             self.signatures_note.hide()
             return
-        what = "1 firma digitale" if count == 1 else f"{count} firme digitali"
-        self.signatures_note.setText(f'Questo documento ha {what} · <a href="mostra">Mostra</a>')
+        what = ntr("{n} digital signature", "{n} digital signatures", count)
+        self.signatures_note.setText(tr('This document has {what} · <a href="show">Show</a>', what=what))
         self.signatures_note.show()
 
     def show_signatures(self) -> None:
@@ -878,35 +909,35 @@ class MainWindow(QMainWindow):
         end = self._signatures[index].end
         src = Path(self._shown_path())
         proposed = str(src.with_name(f"{src.stem}_versione_firmata_{index + 1}.pdf"))
-        dest, _ = QFileDialog.getSaveFileName(self, "Salva la versione firmata", proposed, "Documenti PDF (*.pdf)")
+        dest, _ = QFileDialog.getSaveFileName(self, tr("Save the Signed Version"), proposed, tr("PDF documents (*.pdf)"))
         if not dest:
             return False
         if not Path(dest).suffix:
             dest += ".pdf"
         dest = os.path.abspath(dest)
         if os.path.normcase(dest) in (os.path.normcase(self._path), os.path.normcase(str(src))):
-            QMessageBox.warning(self, "Salva la versione firmata",
-                                "Questo è il documento aperto: scegli un altro nome per la versione firmata.")
+            QMessageBox.warning(self, tr("Save the Signed Version"),
+                                tr("This is the open document: choose another name for the "
+                                    "signed version."))
             return False
         tmp = dest + TMP_SUFFIX
         try:
             with open(self._path, "rb") as f:
                 data = f.read(end) if end > 0 else b""
             if not end or len(data) != end:
-                raise OSError("la revisione firmata non si trova nel file")
+                raise OSError(tr("the signed revision is not in the file"))
             with open(tmp, "wb") as out:
                 out.write(data)
             os.replace(tmp, dest)
         except OSError as e:
             remove_quietly(tmp)
             QMessageBox.critical(
-                self, "Salvataggio non riuscito",
-                f"Impossibile scrivere «{Path(dest).name}».\n\n"
-                "La cartella potrebbe non essere scrivibile oppure il file è aperto in un altro programma.\n\n"
-                f"Dettagli: {e}",
+                self, tr("Save Failed"),
+                tr("Unable to write “{name}”.\n\nThe folder may not be writable, or the file is open in another program."
+                   "\n\nDetails: {error}", name=Path(dest).name, error=e),
             )
             return False
-        self.statusBar().showMessage(f"Versione firmata salvata in {Path(dest).name}", 10000)
+        self.statusBar().showMessage(tr("Signed version saved in {name}", name=Path(dest).name), 10000)
         return True
 
     def _update_form_bar(self, doc: PdfDocument | None) -> None:
@@ -966,7 +997,7 @@ class MainWindow(QMainWindow):
     def _choose_file(self) -> None:
         start = str(Path(self._path).parent) if self._path else ""
         path, _ = QFileDialog.getOpenFileName(
-            self, "Apri PDF", start, "Documenti PDF (*.pdf);;Tutti i file (*)"
+            self, tr("Open PDF"), start, tr("PDF documents (*.pdf);;All files (*)")
         )
         if path:
             self.open_file(path)
@@ -979,19 +1010,18 @@ class MainWindow(QMainWindow):
                 doc = open_document(path, password)
                 break
             except PasswordRequired as e:
-                prompt = "Password errata, riprova:" if e.wrong else f"«{name}» è protetto da password:"
+                prompt = tr("Wrong password, try again:") if e.wrong else tr("“{name}” is password protected:", name=name)
                 password, ok = QInputDialog.getText(
-                    self, "Documento protetto", prompt, QLineEdit.EchoMode.Password
+                    self, tr("Protected Document"), prompt, QLineEdit.EchoMode.Password
                 )
                 if not ok:
                     return False
             except OpenError as e:
                 QMessageBox.critical(
                     self,
-                    "Impossibile aprire il file",
-                    f"PieDF non riesce ad aprire «{name}».\n\n"
-                    "Il file potrebbe non essere un PDF oppure essere troppo danneggiato.\n\n"
-                    f"Dettagli: {e}",
+                    tr("Unable to Open the File"),
+                    tr("PieDF cannot open “{name}”.\n\nThe file may not be a PDF, or it may be "
+                        "too damaged.\n\nDetails: {error}", name=name, error=e),
                 )
                 self._remove_recent(path)
                 return False
@@ -1004,7 +1034,7 @@ class MainWindow(QMainWindow):
         self._restore_position(path, len(doc.page_sizes))
         self.view.setFocus()
         if doc.repaired:
-            self.statusBar().showMessage("Il file era danneggiato ed è stato riparato per la lettura.", 10000)
+            self.statusBar().showMessage(tr("The file was damaged and has been repaired for reading."), 10000)
         else:
             self.statusBar().clearMessage()
         return True
@@ -1071,13 +1101,13 @@ class MainWindow(QMainWindow):
         name = Path(self._shown_path()).name
         Button = QMessageBox.StandardButton
         if self.forms.changed() or self.annotations.pending() is not None or self._original is not None:
-            title, text = "Modifiche non salvate", f"Le modifiche a «{name}» non sono state salvate."
+            title, text = tr("Unsaved Changes"), tr("The changes to “{name}” have not been saved.", name=name)
         else:
-            title, text = "Firme non salvate", f"Le firme aggiunte a «{name}» non sono state salvate."
+            title, text = tr("Unsaved Signatures"), tr("The signatures added to “{name}” have not been saved.", name=name)
         box = QMessageBox(QMessageBox.Icon.Warning, title, text, Button.Save | Button.Discard | Button.Cancel, self)
-        box.button(Button.Save).setText("Salva")
-        box.button(Button.Discard).setText("Scarta")
-        box.button(Button.Cancel).setText("Annulla")
+        box.button(Button.Save).setText(tr("Save"))
+        box.button(Button.Discard).setText(tr("Discard"))
+        box.button(Button.Cancel).setText(tr("Cancel"))
         box.setDefaultButton(Button.Save)
         answer = box.exec()
         if answer == Button.Save:
@@ -1153,8 +1183,8 @@ class MainWindow(QMainWindow):
     def _show_copy_dialog(self) -> None:
         if not self.view.copying or self._copy_dialog is not None:
             return
-        dialog = QProgressDialog(COPY_HINT, "Annulla", 0, 1, self)
-        dialog.setWindowTitle("Copia")
+        dialog = QProgressDialog(COPY_HINT, tr("Cancel"), 0, 1, self)
+        dialog.setWindowTitle(tr("Copy"))
         dialog.setWindowModality(Qt.WindowModality.WindowModal)
         dialog.setAutoClose(False)
         dialog.setAutoReset(False)
@@ -1168,12 +1198,12 @@ class MainWindow(QMainWindow):
         self._copy_done = (done, total)
         dialog = self._copy_dialog
         if dialog is not None:
-            dialog.setLabelText(f"Copia del testo: {done} pagine lette su {total}…")
+            dialog.setLabelText(tr("Copying text: {done} of {total} pages read…", done=done, total=total))
             dialog.setMaximum(total)
             dialog.setValue(done)  # modale: elabora gli eventi, la copia può finire qui dentro
 
     def _on_copy_failed(self) -> None:
-        QMessageBox.warning(self, "Copia non riuscita", "Impossibile copiare il testo.")
+        QMessageBox.warning(self, tr("Copy Failed"), tr("Unable to copy the text."))
 
     # --- Link e cronologia -----------------------------------------------------------
 
@@ -1203,7 +1233,7 @@ class MainWindow(QMainWindow):
 
     def _open_uri(self, uri: str) -> None:
         if not open_external(uri, self):
-            self.statusBar().showMessage("Link non supportato per sicurezza", 10000)
+            self.statusBar().showMessage(tr("Link not supported for security reasons"), 10000)
 
     def mousePressEvent(self, event) -> None:
         # Tasti laterali del mouse, anche sopra la vista (che non li usa e li lascia passare).
@@ -1238,9 +1268,9 @@ class MainWindow(QMainWindow):
             src = Path(self._shown_path())
             suffix = "_modificato" if self._original is not None else "_firmato"
             proposed = str(src.with_name(f"{src.stem}{suffix}.pdf"))
-        title = "Salva PDF modificato" if self._original is not None else "Salva PDF firmato"
+        title = tr("Save Modified PDF") if self._original is not None else tr("Save Signed PDF")
         # Il dialog chiede già la conferma se il file esiste.
-        dest, _ = QFileDialog.getSaveFileName(self, title, proposed, "Documenti PDF (*.pdf)")
+        dest, _ = QFileDialog.getSaveFileName(self, title, proposed, tr("PDF documents (*.pdf)"))
         if not dest:
             return False
         if not Path(dest).suffix:
@@ -1253,13 +1283,13 @@ class MainWindow(QMainWindow):
         if has_digital_signatures(self._path, self._password):
             Button = QMessageBox.StandardButton
             box = QMessageBox(
-                QMessageBox.Icon.Warning, "Firme digitali",
-                "Questo documento contiene firme digitali. Aggiungere la firma le renderà "
-                "non più valide in Acrobat. Continuare?",
+                QMessageBox.Icon.Warning, tr("Digital Signatures"),
+                tr("This document contains digital signatures. Adding the signature will make "
+                    "them no longer valid in Acrobat. Continue?"),
                 Button.Ok | Button.Cancel, self,
             )
-            box.button(Button.Ok).setText("Continua")
-            box.button(Button.Cancel).setText("Annulla")
+            box.button(Button.Ok).setText(tr("Continue"))
+            box.button(Button.Cancel).setText(tr("Cancel"))
             box.setDefaultButton(Button.Cancel)
             if box.exec() != Button.Ok:
                 return False
@@ -1270,7 +1300,7 @@ class MainWindow(QMainWindow):
         # Il processo di render tiene aperto il file: va rilasciato prima di sovrascriverlo.
         if overwrite and not self._renderer.close(self._gen, wait=True):
             self._renderer.open(self._gen, src, password)
-            QMessageBox.critical(self, "Salvataggio non riuscito", "Il documento è ancora in uso, riprova.")
+            QMessageBox.critical(self, tr("Save Failed"), tr("The document is still in use, try again."))
             return False
         try:
             save_with_signatures(
@@ -1281,7 +1311,7 @@ class MainWindow(QMainWindow):
             if overwrite:
                 self._renderer.open(self._gen, src, password)
                 self.view.reload()
-            QMessageBox.critical(self, "Salvataggio non riuscito", str(e))
+            QMessageBox.critical(self, tr("Save Failed"), str(e))
             return False
 
         # Le firme ora fanno parte del PDF: non sono più modificabili né annullabili (i campi sì);
@@ -1289,7 +1319,7 @@ class MainWindow(QMainWindow):
         if not self._reopen_saved(dest, password):
             return False
         self._save_path = dest
-        self.statusBar().showMessage(f"Salvato in {Path(dest).name}", 10000)
+        self.statusBar().showMessage(tr("Saved in {name}", name=Path(dest).name), 10000)
         return True
 
     def _save_copy(self) -> bool:
@@ -1297,8 +1327,8 @@ class MainWindow(QMainWindow):
         per byte, firme intatte (niente `save_with_signatures`). Il documento aperto resta quello."""
         src = Path(self._path)
         proposed = str(src.with_name(f"{src.stem}_copia.pdf"))
-        title = "Salva una copia del PDF bloccato" if self._locked else "Salva una copia del PDF firmato"
-        dest, _ = QFileDialog.getSaveFileName(self, title, proposed, "Documenti PDF (*.pdf)")
+        title = tr("Save a Copy of the Locked PDF") if self._locked else tr("Save a Copy of the Signed PDF")
+        dest, _ = QFileDialog.getSaveFileName(self, title, proposed, tr("PDF documents (*.pdf)"))
         if not dest:
             return False
         if not Path(dest).suffix:
@@ -1313,13 +1343,12 @@ class MainWindow(QMainWindow):
         except OSError as e:
             remove_quietly(tmp)
             QMessageBox.critical(
-                self, "Salvataggio non riuscito",
-                f"Impossibile scrivere «{Path(dest).name}».\n\n"
-                "La cartella potrebbe non essere scrivibile oppure il file è aperto in un altro programma.\n\n"
-                f"Dettagli: {e}",
+                self, tr("Save Failed"),
+                tr("Unable to write “{name}”.\n\nThe folder may not be writable, or the file is open in another program."
+                   "\n\nDetails: {error}", name=Path(dest).name, error=e),
             )
             return False
-        self.statusBar().showMessage(f"Copia salvata in {Path(dest).name}", 10000)
+        self.statusBar().showMessage(tr("Copy saved in {name}", name=Path(dest).name), 10000)
         return True
 
     def _reopen_saved(self, dest: str, password: str | None) -> bool:
@@ -1345,7 +1374,7 @@ class MainWindow(QMainWindow):
         Button = QMessageBox.StandardButton
         box = QMessageBox(QMessageBox.Icon.Question, title, text, Button.Ok | Button.Cancel, self)
         box.button(Button.Ok).setText(yes)
-        box.button(Button.Cancel).setText("Annulla")
+        box.button(Button.Cancel).setText(tr("Cancel"))
         box.setDefaultButton(Button.Cancel)
         return box.exec() == Button.Ok
 
@@ -1359,10 +1388,10 @@ class MainWindow(QMainWindow):
         try:
             signed = has_signatures(self._path, self._password)
         except Exception as e:
-            QMessageBox.critical(self, "Blocco non riuscito", f"Impossibile rileggere il documento.\n\nDettagli: {e}")
+            QMessageBox.critical(self, tr("Lock Failed"), tr("Unable to read the document again.\n\nDetails: {error}", error=e))
             return False
         if signed:
-            QMessageBox.warning(self, "Salva e blocca", ALREADY_SIGNED)
+            QMessageBox.warning(self, tr("Save and Lock"), ALREADY_SIGNED)
             return False
 
         folder, cert_id, choices = self._certificate_choices()
@@ -1374,14 +1403,14 @@ class MainWindow(QMainWindow):
         if not accepted:
             return False
         self._settings.setValue("lock/timestamp", timestamp)
-        ready, cert_id, name = self._signer_ready(folder, cert_id, "Salva e blocca")
+        ready, cert_id, name = self._signer_ready(folder, cert_id, tr("Save and Lock"))
         if not ready:
             return False
 
         src = Path(self._shown_path())
         proposed = str(src.with_name(f"{src.stem}_bloccato.pdf"))
         # Il dialog chiede già la conferma se il file esiste.
-        dest, _ = QFileDialog.getSaveFileName(self, "Salva e blocca PDF", proposed, "Documenti PDF (*.pdf)")
+        dest, _ = QFileDialog.getSaveFileName(self, tr("Save and Lock PDF"), proposed, tr("PDF documents (*.pdf)"))
         if not dest:
             return False
         if not Path(dest).suffix:
@@ -1439,7 +1468,7 @@ class MainWindow(QMainWindow):
                 self.forms.changed(), self.annotations.pending(), prefix="piedf-blocco-",
             )
         except SaveError as e:
-            QMessageBox.critical(self, "Blocco non riuscito", str(e))
+            QMessageBox.critical(self, tr("Lock Failed"), str(e))
             return False
         src = self._path
         overwrite = os.path.normcase(dest) == os.path.normcase(src)
@@ -1448,12 +1477,12 @@ class MainWindow(QMainWindow):
             self._renderer.open(self._gen, src, password)
             if temp:
                 remove_quietly(temp)
-            QMessageBox.critical(self, "Blocco non riuscito", "Il documento è ancora in uso, riprova.")
+            QMessageBox.critical(self, tr("Lock Failed"), tr("The document is still in use, try again."))
             return False
 
         job = SealJob(source, password, dest, seal_dir(paths.data_dir()), tsa_url, name, cert_id, self)
-        self._run_job(job, dest, temp, overwrite, "Salva e blocca", "Blocco del PDF…", "Salvato e bloccato in",
-                      "Blocco non riuscito", "Blocca senza", "Blocco annullato",
+        self._run_job(job, dest, temp, overwrite, tr("Save and Lock"), tr("Locking the PDF…"), tr("Saved and locked in {name}"),
+                      tr("Lock Failed"), tr("Lock Without"), tr("Lock cancelled"),
                       lambda tsa, new_name, cert: self._lock_to(dest, tsa, new_name, cert), tsa_url, cert_id)
         return True
 
@@ -1466,7 +1495,7 @@ class MainWindow(QMainWindow):
         self._seal_job = job
         self._job_ok = False
         gen = self._gen
-        progress = QProgressDialog(busy, "Annulla", 0, 0, self)
+        progress = QProgressDialog(busy, tr("Cancel"), 0, 0, self)
         progress.setWindowTitle(title)
         progress.setWindowModality(Qt.WindowModality.WindowModal)
         progress.setAutoClose(False)
@@ -1490,13 +1519,13 @@ class MainWindow(QMainWindow):
                 if self._reopen_saved(dest, password):
                     self._job_ok = True
                     self._save_path = None  # Salva sul file firmato romperebbe le firme: si richiede il nome
-                    self.statusBar().showMessage(f"{done} {Path(dest).name}", 10000)
+                    self.statusBar().showMessage(done.format(name=Path(dest).name), 10000)
                 return
             if overwrite and gen == self._gen:
                 self._renderer.open(self._gen, src, password)
                 self.view.reload()
             if result == "timestamp":
-                if self._ask("Marca temporale", message, without):
+                if self._ask(tr("Timestamp"), message, without):
                     retry(None, None, cert_id)
             elif result == "foreign":
                 answer = ask_foreign(self)
@@ -1532,22 +1561,22 @@ class MainWindow(QMainWindow):
         try:
             signed = has_signatures(self._path, self._password)
         except Exception as e:
-            QMessageBox.critical(self, "Firma non riuscita", f"Impossibile rileggere il documento.\n\nDettagli: {e}")
+            QMessageBox.critical(self, tr("Signing Failed"), tr("Unable to read the document again.\n\nDetails: {error}", error=e))
             return False
         items = list(self.placements.items)
         chosen = self.placements.selected if self.placements.selected in items else None
         if chosen is None and len(items) == 1:
             chosen = items[0]
         if chosen is None and items:
-            QMessageBox.information(self, "Firma digitalmente", CHOOSE_VISIBLE)
+            QMessageBox.information(self, tr("Sign Digitally"), CHOOSE_VISIBLE)
             return False
         if chosen is None:
             Button = QMessageBox.StandardButton
-            box = QMessageBox(QMessageBox.Icon.Question, "Firma digitalmente", ASK_VISIBLE,
+            box = QMessageBox(QMessageBox.Icon.Question, tr("Sign Digitally"), ASK_VISIBLE,
                               Button.Yes | Button.No | Button.Cancel, self)
-            box.button(Button.Yes).setText("Piazza la firma")
-            box.button(Button.No).setText("Firma senza firma visibile")
-            box.button(Button.Cancel).setText("Annulla")
+            box.button(Button.Yes).setText(tr("Place the Signature"))
+            box.button(Button.No).setText(tr("Sign Without a Visible Signature"))
+            box.button(Button.Cancel).setText(tr("Cancel"))
             box.setDefaultButton(Button.Yes)
             answer = box.exec()
             if answer == Button.Yes:
@@ -1566,14 +1595,14 @@ class MainWindow(QMainWindow):
         if not accepted:
             return False
         self._settings.setValue("lock/timestamp", timestamp)
-        ready, cert_id, name = self._signer_ready(folder, cert_id, "Firma digitalmente")
+        ready, cert_id, name = self._signer_ready(folder, cert_id, tr("Sign Digitally"))
         if not ready:
             return False
 
         src = Path(self._shown_path())
         proposed = str(src.with_name(f"{src.stem}_firmato.pdf"))
         # Il dialog chiede già la conferma se il file esiste.
-        dest, _ = QFileDialog.getSaveFileName(self, "Firma digitalmente il PDF", proposed, "Documenti PDF (*.pdf)")
+        dest, _ = QFileDialog.getSaveFileName(self, tr("Sign the PDF Digitally"), proposed, tr("PDF documents (*.pdf)"))
         if not dest:
             return False
         if not Path(dest).suffix:
@@ -1592,14 +1621,14 @@ class MainWindow(QMainWindow):
             try:
                 png = path.read_bytes() if path.exists() else self.placements.missing_pngs()[path]
             except (OSError, KeyError):
-                QMessageBox.critical(self, "Firma non riuscita", f"L'immagine della firma «{path.name}» non esiste più.")
+                QMessageBox.critical(self, tr("Signing Failed"), tr("The signature image “{name}” no longer exists.", name=path.name))
                 return False
             rect = chosen.rect
             appearance = Appearance(png, chosen.page, (rect.left(), rect.top(), rect.right(), rect.bottom()))
         try:
             signed = has_signatures(self._path, password)
         except Exception as e:
-            QMessageBox.critical(self, "Firma non riuscita", f"Impossibile rileggere il documento.\n\nDettagli: {e}")
+            QMessageBox.critical(self, tr("Signing Failed"), tr("Unable to read the document again.\n\nDetails: {error}", error=e))
             return False
         if signed:
             source, temp, fields = self._path, None, self.forms.changed()
@@ -1611,7 +1640,7 @@ class MainWindow(QMainWindow):
                     self.forms.changed(), self.annotations.pending(), prefix="piedf-firma-",
                 )
             except SaveError as e:
-                QMessageBox.critical(self, "Firma non riuscita", str(e))
+                QMessageBox.critical(self, tr("Signing Failed"), str(e))
                 return False
             fields = []
         src = self._path
@@ -1621,12 +1650,12 @@ class MainWindow(QMainWindow):
             self._renderer.open(self._gen, src, password)
             if temp:
                 remove_quietly(temp)
-            QMessageBox.critical(self, "Firma non riuscita", "Il documento è ancora in uso, riprova.")
+            QMessageBox.critical(self, tr("Signing Failed"), tr("The document is still in use, try again."))
             return False
         job = SignJob(source, password, dest, seal_dir(paths.data_dir()), tsa_url, name, cert_id,
                       fields, appearance, certify, self)
-        self._run_job(job, dest, temp, overwrite, "Firma digitalmente", "Firma del PDF…", "Firmato digitalmente in",
-                      "Firma non riuscita", "Firma senza", "Firma annullata",
+        self._run_job(job, dest, temp, overwrite, tr("Sign Digitally"), tr("Signing the PDF…"), tr("Digitally signed in {name}"),
+                      tr("Signing Failed"), tr("Sign Without"), tr("Signing cancelled"),
                       lambda tsa, new_name, cert: self._sign_to(dest, tsa, new_name, cert, chosen, certify),
                       tsa_url, cert_id)
         return True
@@ -1661,10 +1690,10 @@ class MainWindow(QMainWindow):
         try:
             allowed = can_print(self._path, self._password)
         except Exception as e:
-            QMessageBox.critical(self, "Stampa non riuscita", f"Impossibile rileggere il documento.\n\nDettagli: {e}")
+            QMessageBox.critical(self, tr("Printing Failed"), tr("Unable to read the document again.\n\nDetails: {error}", error=e))
             return
         if not allowed:
-            QMessageBox.warning(self, "Stampa non consentita", NO_PRINT_MESSAGE)
+            QMessageBox.warning(self, tr("Printing Not Allowed"), NO_PRINT_MESSAGE)
             return
         self.view.cancel_placing()
         printer = QPrinter(QPrinter.PrinterMode.HighResolution)
@@ -1692,7 +1721,7 @@ class MainWindow(QMainWindow):
         count = self.view.page_count
         printer.setFromTo(1, count)
         dialog = QPrintDialog(printer, self)
-        dialog.setWindowTitle("Stampa")
+        dialog.setWindowTitle(tr("Print"))
         dialog.setMinMax(1, count)
         Option = QAbstractPrintDialog.PrintDialogOption
         dialog.setOption(Option.PrintPageRange, True)
@@ -1705,7 +1734,7 @@ class MainWindow(QMainWindow):
     def start_print(self, printer: QPrinter, options: PrintOptions) -> None:
         pages = selected_pages(printer, self.view.page_count, self.view.current_page)
         if not pages:
-            QMessageBox.warning(self, "Stampa", "Nessuna pagina da stampare nell'intervallo scelto.")
+            QMessageBox.warning(self, tr("Print"), tr("No pages to print in the chosen range."))
             return
         self.view.commit_editor()
         try:
@@ -1714,12 +1743,12 @@ class MainWindow(QMainWindow):
                 self.forms.changed(), self.annotations.pending(),
             )
         except SaveError as e:
-            QMessageBox.critical(self, "Stampa non riuscita", str(e))
+            QMessageBox.critical(self, tr("Printing Failed"), str(e))
             return
         job = PrintJob(printer, path, self._password, pages, self.view.page_sizes, options, temp, self)
         self._print_job = job
-        progress = QProgressDialog(f"Stampa pagina 1 di {job.total}…", "Annulla", 0, job.total, self)
-        progress.setWindowTitle("Stampa")
+        progress = QProgressDialog(tr("Printing page {page} of {total}…", page=1, total=job.total), tr("Cancel"), 0, job.total, self)
+        progress.setWindowTitle(tr("Print"))
         progress.setWindowModality(Qt.WindowModality.WindowModal)
         progress.setAutoClose(False)
         progress.setAutoReset(False)
@@ -1730,7 +1759,7 @@ class MainWindow(QMainWindow):
         def on_progress(done: int, total: int) -> None:
             progress.setValue(done)
             if done < total:
-                progress.setLabelText(f"Stampa pagina {done + 1} di {total}…")
+                progress.setLabelText(tr("Printing page {page} of {total}…", page=done + 1, total=total))
 
         def on_finished(completed: bool, error: str) -> None:
             progress.canceled.disconnect(job.cancel)
@@ -1739,11 +1768,11 @@ class MainWindow(QMainWindow):
             self._print_job = None
             job.deleteLater()
             if error:
-                QMessageBox.critical(self, "Stampa non riuscita", error)
+                QMessageBox.critical(self, tr("Printing Failed"), error)
             elif completed:
-                self.statusBar().showMessage(f"Stampa inviata: {job.total} pagine", 10000)
+                self.statusBar().showMessage(ntr("Print sent: {n} page", "Print sent: {n} pages", job.total), 10000)
             else:
-                self.statusBar().showMessage("Stampa annullata", 10000)
+                self.statusBar().showMessage(tr("Printing cancelled"), 10000)
 
         job.progress.connect(on_progress)
         job.finished.connect(on_finished)
@@ -1760,12 +1789,12 @@ class MainWindow(QMainWindow):
             return True
         Button = QMessageBox.StandardButton
         box = QMessageBox(
-            QMessageBox.Icon.Warning, "Modifiche non salvate", SAVE_FIRST,
+            QMessageBox.Icon.Warning, tr("Unsaved Changes"), SAVE_FIRST,
             Button.Save | Button.Discard | Button.Cancel, self,
         )
-        box.button(Button.Save).setText("Salva")
-        box.button(Button.Discard).setText("Scarta")
-        box.button(Button.Cancel).setText("Annulla")
+        box.button(Button.Save).setText(tr("Save"))
+        box.button(Button.Discard).setText(tr("Discard"))
+        box.button(Button.Cancel).setText(tr("Cancel"))
         box.setDefaultButton(Button.Save)
         answer = box.exec()
         if answer == Button.Save:
@@ -1777,7 +1806,7 @@ class MainWindow(QMainWindow):
         try:
             doc = open_document(self._path, self._password)
         except (OpenError, PasswordRequired) as e:
-            QMessageBox.critical(self, "Impossibile riaprire il documento", str(e))
+            QMessageBox.critical(self, tr("Unable to Reopen the Document"), str(e))
             return False
         position = self.view.scroll_position()
         self._set_document(self._path, doc, self._original, self._save_path)
@@ -1800,7 +1829,7 @@ class MainWindow(QMainWindow):
 
     def merge_files(self) -> None:
         start = str(Path(self._shown_path()).parent) if self._path else ""
-        paths, _ = QFileDialog.getOpenFileNames(self, "Unisci PDF", start, "Documenti PDF (*.pdf)")
+        paths, _ = QFileDialog.getOpenFileNames(self, tr("Merge PDFs"), start, tr("PDF documents (*.pdf)"))
         if not paths:
             return
         if self._path is None:  # senza documento aperto il primo file diventa il documento
@@ -1840,7 +1869,7 @@ class MainWindow(QMainWindow):
             if doc is None or gen != self._gen:
                 self._remove_temps()
                 if error:
-                    QMessageBox.critical(self, "Modifica delle pagine non riuscita", error)
+                    QMessageBox.critical(self, tr("Editing the Pages Failed"), error)
                 return
             page, zoom, fit = self.view.current_page, self.view.zoom, self.view.fit_mode
             self._set_document(tmp, doc, original)
@@ -1850,9 +1879,9 @@ class MainWindow(QMainWindow):
                 self.view.set_fit_mode(fit)
             self.view.go_to_page(min(page, len(doc.page_sizes) - 1))
             self.view.setFocus()
-            self.statusBar().showMessage("Pagine modificate: salva per conservare le modifiche.", 10000)
+            self.statusBar().showMessage(tr("Pages modified: save to keep the changes."), 10000)
 
-        run_with_progress(self, job, "Modifica delle pagine…", done)
+        run_with_progress(self, job, tr("Editing the pages…"), done)
 
     def _remove_temps(self) -> None:
         """Cancella i temporanei delle pagine non più aperti (su Windows un file ancora aperto
@@ -1872,7 +1901,7 @@ class MainWindow(QMainWindow):
 
     def _on_render_failed(self, gen: int, message: str) -> None:
         if gen == self._gen:
-            self.statusBar().showMessage(f"Errore di visualizzazione: {message}", 10000)
+            self.statusBar().showMessage(tr("Display error: {message}", message=message), 10000)
 
     # --- Drag & drop ------------------------------------------------------------------
 
@@ -1972,7 +2001,7 @@ class MainWindow(QMainWindow):
     def create_signature(self, kind: Kind) -> Signature | None:
         dialog = SignatureDialog(self.signatures, kind, self)
         if dialog.exec() == QDialog.DialogCode.Accepted:
-            saved = "Firma salvata." if dialog.saved.kind is Kind.SIGNATURE else "Iniziali salvate."
+            saved = tr("Signature saved.") if dialog.saved.kind is Kind.SIGNATURE else tr("Initials saved.")
             self.statusBar().showMessage(saved, 5000)
             return dialog.saved
         return None
@@ -1991,11 +2020,11 @@ class MainWindow(QMainWindow):
                 try:
                     data_import.copy_data(source, data)
                 except OSError as e:
-                    QMessageBox.warning(self, "Copia dei dati", f"Impossibile copiare i dati: {e}")
+                    QMessageBox.warning(self, tr("Copying the Data"), tr("Unable to copy the data: {error}", error=e))
                     return False
                 self._settings.sync()  # rilegge il settings.ini copiato
                 self._positions.reload()
-                self.statusBar().showMessage("Dati copiati dalla versione precedente.", 5000)
+                self.statusBar().showMessage(tr("Data copied from the previous version."), 5000)
                 return True
             if answer == "other":
                 source = choose_data_folder(self)
@@ -2010,12 +2039,12 @@ class MainWindow(QMainWindow):
         version = data_import.exe_version(source)
         where = source.parent if source.name == "data" else source
         name = f"PieDF {version}" if version else "PieDF"
-        box = QMessageBox(QMessageBox.Icon.Question, "Dati di PieDF",
-                          f"Ho trovato i dati di {name} in {where}: {data_import.summarize(source).describe()}.\n\n"
-                          "Copiarli in questa versione?", parent=self)
-        copy = box.addButton("Copia", QMessageBox.ButtonRole.AcceptRole)
-        other = box.addButton("Scegli un'altra cartella…", QMessageBox.ButtonRole.ActionRole)
-        no = box.addButton("No", QMessageBox.ButtonRole.RejectRole)
+        box = QMessageBox(QMessageBox.Icon.Question, tr("PieDF Data"),
+                          tr("I found the data of {name} in {where}: {what}.\n\nCopy them to this version?",
+                             name=name, where=where, what=data_import.summarize(source).describe()), parent=self)
+        copy = box.addButton(tr("Copy"), QMessageBox.ButtonRole.AcceptRole)
+        other = box.addButton(tr("Choose Another Folder…"), QMessageBox.ButtonRole.ActionRole)
+        no = box.addButton(tr("No"), QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(copy)
         box.setEscapeButton(no)
         box.exec()
@@ -2057,10 +2086,10 @@ class MainWindow(QMainWindow):
                 menu.addAction(action)
         if not menu.isEmpty():
             menu.addSeparator()
-        menu.addAction("Nuova firma…", lambda: self._create_and_place(Kind.SIGNATURE))
-        menu.addAction("Nuove iniziali…", lambda: self._create_and_place(Kind.INITIALS))
+        menu.addAction(tr("New Signature…"), lambda: self._create_and_place(Kind.SIGNATURE))
+        menu.addAction(tr("New Initials…"), lambda: self._create_and_place(Kind.INITIALS))
         if signatures or initials:
-            menu.addAction("Gestisci firme…", self.manage_signatures)
+            menu.addAction(tr("Manage Signatures…"), self.manage_signatures)
 
     def _on_placing_changed(self, placing: bool) -> None:
         self._update_enabled()
@@ -2101,11 +2130,11 @@ class MainWindow(QMainWindow):
             action.setStatusTip(path)
             action.triggered.connect(lambda _=False, p=path: self.open_file(p))
         if not files:
-            menu.addAction("Nessun file recente").setEnabled(False)
+            menu.addAction(tr("No recent files")).setEnabled(False)
         else:
             menu.addSeparator()
-            menu.addAction("Svuota elenco", lambda: self._settings.setValue("recent_files", []))
-        menu.addAction("Dimentica le posizioni", self._positions.clear)
+            menu.addAction(tr("Clear List"), lambda: self._settings.setValue("recent_files", []))
+        menu.addAction(tr("Forget the Positions"), self._positions.clear)
 
     # --- Chiusura ---------------------------------------------------------------------
 

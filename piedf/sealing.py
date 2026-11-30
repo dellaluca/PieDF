@@ -39,6 +39,9 @@ from pathlib import Path
 
 import pymupdf
 
+from piedf.i18n import tr
+
+
 # Marca temporale RFC 3161 (gratuita). È l'unica rete che PieDF usa senza un clic su un link,
 # e solo se l'utente sceglie «Aggiungi data certa».
 TSA_URL = "http://timestamp.digicert.com"
@@ -56,12 +59,12 @@ TMP_SUFFIX = ".piedf-tmp"
 # Entropia aggiuntiva di DPAPI: un altro programma dello stesso utente non decifra la chiave per caso.
 ENTROPY = b"PieDF sigillo personale"
 
-ALREADY_SIGNED = "Questo documento ha già firme digitali: bloccarlo le renderebbe non valide."
-FOREIGN = "Il sigillo personale è stato creato su un altro PC: ne creo uno nuovo?"
-TIMESTAMP_FAILED = "Impossibile ottenere la marca temporale. Bloccare senza data certa?"
+ALREADY_SIGNED = tr("This document already has digital signatures: locking it would invalidate them.")
+FOREIGN = tr("The personal seal was created on another PC: create a new one?")
+TIMESTAMP_FAILED = tr("Unable to get the timestamp. Lock without a trusted date?")
 ENCRYPTION_UNSUPPORTED = (
-    "Il tipo di cifratura di questo PDF non permette di aggiungere il sigillo. "
-    "Il documento non è stato bloccato (la cifratura non viene mai tolta)."
+    tr("The encryption type of this PDF does not allow adding the seal. The document was not "
+        "locked (the encryption is never removed).")
 )
 
 
@@ -118,7 +121,7 @@ if sys.platform == "win32":
         source, keep1 = _blob(data)
         entropy, keep2 = _blob(ENTROPY)
         out = _Blob()
-        description = "PieDF sigillo" if protect else None
+        description = "PieDF seal" if protect else None
         if not func(ctypes.byref(source), description, ctypes.byref(entropy), None, None,
                     _CRYPTPROTECT_UI_FORBIDDEN, ctypes.byref(out)):
             raise OSError(ctypes.get_last_error(), "DPAPI")
@@ -164,7 +167,7 @@ else:
         key = _local_key()
         nonce, body, tag = blob[:16], blob[16:-32], blob[-32:]
         if len(blob) < 48 or not hmac.compare_digest(tag, hmac.new(key, nonce + body, "sha256").digest()):
-            raise OSError("chiave non decifrabile")
+            raise OSError("key cannot be decrypted")
         return bytes(a ^ b for a, b in zip(body, _stream(key, nonce, len(body))))
 
 
@@ -218,7 +221,7 @@ def create_identity(folder: Path, name: str) -> None:
 
     name = clean_name(name)
     if not name:
-        raise SealError("Il nome del sigillo non può essere vuoto.")
+        raise SealError(tr("The seal name cannot be empty."))
     key = ec.generate_private_key(ec.SECP256R1())
     subject = x509.Name([
         x509.NameAttribute(NameOID.COMMON_NAME, name),
@@ -261,7 +264,7 @@ def load_identity(folder: Path):
         cert_data = (folder / CERT_FILE).read_bytes()
         blob = (folder / KEY_FILE).read_bytes()
     except FileNotFoundError as e:
-        raise SealError("Il sigillo personale non esiste ancora.") from e
+        raise SealError(tr("The personal seal does not exist yet.")) from e
     try:
         der = unprotect(blob)
         key = serialization.load_der_private_key(der, password=None)
@@ -271,7 +274,7 @@ def load_identity(folder: Path):
         public = key.public_key().public_bytes(serialization.Encoding.DER,
                                                serialization.PublicFormat.SubjectPublicKeyInfo)
         if public != cert.public_key.dump():
-            raise ValueError("il certificato non è della chiave")
+            raise ValueError("the certificate does not match the key")
     except (OSError, ValueError, TypeError) as e:
         raise ForeignIdentity() from e
     return cert, keys.PrivateKeyInfo.load(der)
@@ -384,7 +387,7 @@ def _timestamper(url: str):
             with urllib.request.urlopen(request, timeout=TSA_TIMEOUT) as response:
                 body = response.read(TSA_MAX_BYTES + 1)
             if len(body) > TSA_MAX_BYTES:
-                raise OSError("risposta troppo grande")
+                raise OSError("response too large")
             return tsp.TimeStampResp.load(body)
 
         async def async_timestamp(self, message_digest, md_algorithm):
@@ -413,10 +416,10 @@ def seal(src: str, password: str | None, dest: str, folder: Path, tsa_url: str |
     try:
         doc = pymupdf.open(src)
     except Exception as e:
-        raise SealError(f"Impossibile rileggere il documento.\n\nDettagli: {e}") from e
+        raise SealError(tr("Unable to read the document again.\n\nDetails: {error}", error=e)) from e
     try:
         if doc.needs_pass and not doc.authenticate(password or ""):
-            raise SealError("Password del documento non valida.")
+            raise SealError(tr("Invalid document password."))
         if _signed(doc):
             raise AlreadySigned()
         doc.bake()  # annotazioni e campi diventano contenuto della pagina; l'AcroForm sparisce
@@ -425,7 +428,7 @@ def seal(src: str, password: str | None, dest: str, folder: Path, tsa_url: str |
     except SealError:
         raise
     except Exception as e:
-        raise SealError(f"Errore durante l'appiattimento del documento.\n\nDettagli: {e}") from e
+        raise SealError(tr("Error while flattening the document.\n\nDetails: {error}", error=e)) from e
     finally:
         doc.close()
 
@@ -495,7 +498,7 @@ def _writer(data: bytes, password: str | None):
     except SealError:
         raise
     except Exception as e:
-        raise SealError(f"{ENCRYPTION_UNSUPPORTED}\n\nDettagli: {e}") from e
+        raise SealError(tr("{message}\n\nDetails: {error}", message=ENCRYPTION_UNSUPPORTED, error=e)) from e
     return writer
 
 
@@ -506,15 +509,14 @@ def _sign_error(e: Exception, stamper, dest: str) -> SealError:
         return e
     if isinstance(e, OSError):
         return SealError(_write_message(dest, e))
-    return SealError(f"Errore durante la firma del documento.\n\nDettagli: {e}")
+    return SealError(tr("Error while signing the document.\n\nDetails: {error}", error=e))
 
 
 # --- Firma digitale di approvazione (#74) ----------------------------------------------------
 
 SIGN_FIELD = "FirmaPieDF"
-BREAKS_SIGNATURES = ("Questa modifica renderebbe non valide le firme già presenti. "
-                     "Il documento non è stato firmato.")
-LOCKED_DOCUMENT = "Il documento è bloccato: non si possono aggiungere altre firme."
+BREAKS_SIGNATURES = (tr("This change would invalidate the existing signatures. The document was not signed."))
+LOCKED_DOCUMENT = tr("The document is locked: no more signatures can be added.")
 # Solo per i controlli: aggiunge al documento una modifica che le firme non ammettono, per
 # provare il rifiuto. Nell'ambiente perché la firma gira in un processo "spawn".
 TEST_FORBIDDEN_ENV = "PIEDF_TEST_MODIFICA_VIETATA"
@@ -556,10 +558,10 @@ def sign(src: str, password: str | None, dest: str, folder: Path, tsa_url: str |
             original = f.read()
         doc = pymupdf.open(stream=original, filetype="pdf")
     except Exception as e:
-        raise SealError(f"Impossibile rileggere il documento.\n\nDettagli: {e}") from e
+        raise SealError(tr("Unable to read the document again.\n\nDetails: {error}", error=e)) from e
     try:
         if doc.needs_pass and not doc.authenticate(password or ""):
-            raise SealError("Password del documento non valida.")
+            raise SealError(tr("Invalid document password."))
         if docmdp_level(doc) == 1:
             raise SealError(LOCKED_DOCUMENT)
         signed = _signed(doc)
@@ -574,7 +576,7 @@ def sign(src: str, password: str | None, dest: str, folder: Path, tsa_url: str |
     except SealError:
         raise
     except Exception as e:
-        raise SealError(f"Errore durante la preparazione del documento.\n\nDettagli: {e}") from e
+        raise SealError(tr("Error while preparing the document.\n\nDetails: {error}", error=e)) from e
     finally:
         doc.close()
 
@@ -584,7 +586,7 @@ def sign(src: str, password: str | None, dest: str, folder: Path, tsa_url: str |
         if fields:
             data = _incremental(data, password, lambda d: [_set_field(d, *item) for item in fields])
         if os.environ.get(TEST_FORBIDDEN_ENV):
-            data = _incremental(data, password, lambda d: d[0].insert_text((36, 36), "modifica vietata"))
+            data = _incremental(data, password, lambda d: d[0].insert_text((36, 36), "forbidden change"))
         before = _verify_data(original, password, None, [])[1] or []
 
     field = SIGN_FIELD
@@ -751,9 +753,9 @@ def _appearance_style(shape, appearance: Appearance):
 # --- Lettura del sigillo (#71) ---------------------------------------------------------------
 
 INTACT, MODIFIED, INVALID = "intact", "modified", "invalid"
-CHECKING_TEXT = "Controllo del sigillo…"
-INVALID_TEXT = "Il sigillo di questo documento non è valido."
-LOCKED_TIP = "Il documento è bloccato"
+CHECKING_TEXT = tr("Checking the seal…")
+INVALID_TEXT = tr("The seal of this document is not valid.")
+LOCKED_TIP = tr("The document is locked")
 
 
 @dataclass
@@ -809,23 +811,23 @@ def seal_status(path: str, password: str | None = None, folder: Path | None = No
 # --- Firme del documento (#73) ----------------------------------------------------------------
 
 ALLOWED = "allowed"  # integra, con revisioni successive ammesse (altre firme, compilazione…)
-SIGNATURES_CHECKING = "Controllo delle firme…"
-SIGNATURES_FAILED = "Impossibile controllare le firme di questo documento."
-REVOCATION_NOTE = ("PieDF non controlla se i certificati sono stati revocati: servirebbe una "
-                   "connessione a internet.")
+SIGNATURES_CHECKING = tr("Checking the signatures…")
+SIGNATURES_FAILED = tr("Unable to check the signatures of this document.")
+REVOCATION_NOTE = (tr("PieDF does not check whether the certificates have been revoked: that would require an "
+    "internet connection."))
 STATE_TEXT = {
-    INTACT: "Integra",
-    ALLOWED: "Integra, con modifiche ammesse dopo",
-    MODIFIED: "Modificato dopo la firma",
-    INVALID: "Non valida",
+    INTACT: tr("Intact"),
+    ALLOWED: tr("Intact, with allowed changes afterwards"),
+    MODIFIED: tr("Modified after signing"),
+    INVALID: tr("Not valid"),
 }
 KIND_TEXT = {
-    None: "Firma di approvazione",
-    1: "Certificazione (nessuna modifica consentita)",
-    2: "Certificazione (consentita la compilazione e altre firme)",
-    3: "Certificazione (consentite la compilazione, le annotazioni e altre firme)",
+    None: tr("Approval signature"),
+    1: tr("Certification (no changes allowed)"),
+    2: tr("Certification (form filling and other signatures allowed)"),
+    3: tr("Certification (form filling, annotations and other signatures allowed)"),
 }
-UNTRUSTED_TEXT = "Identità non verificata da PieDF"
+UNTRUSTED_TEXT = tr("Identity not verified by PieDF")
 
 
 @dataclass
@@ -1069,28 +1071,28 @@ def _cert_details(cert) -> tuple[tuple[str, str], ...]:
 
     validity = cert["tbs_certificate"]["validity"]
     return (
-        ("Soggetto", cert.subject.human_friendly),
-        ("Emittente", cert.issuer.human_friendly),
-        ("Valido dal", when(validity["not_before"].native)),
-        ("Valido fino al", when(validity["not_after"].native)),
-        ("Numero di serie", pairs(f"{cert.serial_number:x}")),
-        ("Impronta SHA-256", pairs(hashlib.sha256(cert.dump()).hexdigest())),
+        (tr("Subject"), cert.subject.human_friendly),
+        (tr("Issuer"), cert.issuer.human_friendly),
+        (tr("Valid from"), when(validity["not_before"].native)),
+        (tr("Valid until"), when(validity["not_after"].native)),
+        (tr("Serial number"), pairs(f"{cert.serial_number:x}")),
+        (tr("SHA-256 fingerprint"), pairs(hashlib.sha256(cert.dump()).hexdigest())),
     )
 
 
 def signature_lines(info: SignatureInfo) -> list[str]:
     """Righe della scheda Firme: nome, data, tipo, stato, identità."""
-    notes = (["da te"] if info.own else []) + (["sigillo personale"] if info.personal else [])
-    name = info.signer or "Firmatario sconosciuto"
+    notes = ([tr("by you")] if info.own else []) + ([tr("personal seal")] if info.personal else [])
+    name = info.signer or tr("Unknown signer")
     if notes:
         name += f" ({', '.join(notes)})"
     if info.when is not None:
         when = info.when.astimezone()
-        date = f"{when:%d/%m/%Y %H:%M}, " + ("data certificata" if info.timestamped else "data dichiarata dal firmatario")
+        date = f"{when:%d/%m/%Y %H:%M}, " + (tr("certified date") if info.timestamped else tr("date declared by the signer"))
     else:
-        date = "Data non indicata"
+        date = tr("No date given")
     if info.trusted:
-        identity = f"Identità verificata: certificato emesso da {info.issuer}, riconosciuto da Windows"
+        identity = tr("Identity verified: certificate issued by {issuer}, recognized by Windows", issuer=info.issuer)
     else:
         identity = UNTRUSTED_TEXT
     return [name, date, KIND_TEXT.get(info.docmdp, KIND_TEXT[2]), STATE_TEXT[info.state], identity]
@@ -1125,20 +1127,23 @@ def describe(status: SealStatus) -> str:
     """Testo della barra del sigillo."""
     if status.state == INVALID:
         return INVALID_TEXT
-    who = f"te ({status.signer})" if status.own else status.signer
+    who = tr("you ({name})", name=status.signer) if status.own else status.signer
     when = status.when.astimezone() if status.when is not None else None
-    date = f" il {when:%d/%m/%Y}" if when is not None else ""
     if status.state == MODIFIED:
-        return f"Attenzione: il documento è stato modificato dopo essere stato bloccato{date} da {who}."
-    if when is not None:
-        date += f" alle {when:%H:%M}"
+        if when is None:
+            return tr("Warning: the document was modified after being locked by {who}.", who=who)
+        return tr("Warning: the document was modified after being locked on {date} by {who}.",
+                  date=f"{when:%d/%m/%Y}", who=who)
     notes = []
     if not status.own:
-        notes.append("sigillo personale, identità non verificata" if status.personal
-                     else "identità non verificata da PieDF")
+        notes.append(tr("personal seal, identity not verified") if status.personal
+                     else tr("identity not verified by PieDF"))
     if status.timestamped:
-        notes.append("data certificata")
-    text = f"Firmato e bloccato{date} da {who}"
+        notes.append(tr("certified date"))
+    if when is None:
+        text = tr("Signed and locked by {who}", who=who)
+    else:
+        text = tr("Signed and locked on {date} at {time} by {who}", date=f"{when:%d/%m/%Y}", time=f"{when:%H:%M}", who=who)
     if notes and status.own:
         return f"{text}, {', '.join(notes)}"
     return f"{text} ({', '.join(notes)})" if notes else text
@@ -1165,7 +1170,7 @@ def verify_cli(args: list[str]) -> int:
     src, folder, out = args
     try:
         status = seal_status(src, None, Path(folder))
-        text = "nessun sigillo" if status is None else describe(status)
+        text = tr("no seal") if status is None else describe(status)
     except Exception as e:
         text = f"{type(e).__name__}: {e}"
     Path(out).write_text(text, encoding="utf-8")
@@ -1174,9 +1179,8 @@ def verify_cli(args: list[str]) -> int:
 
 def _write_message(dest: str, error: Exception) -> str:
     return (
-        f"Impossibile scrivere «{Path(dest).name}».\n\n"
-        "La cartella potrebbe non essere scrivibile oppure il file è aperto in un altro programma.\n\n"
-        f"Dettagli: {error}"
+        tr("Unable to write “{name}”.\n\nThe folder may not be writable, or the file is open in "
+            "another program.\n\nDetails: {error}", name=Path(dest).name, error=error)
     )
 
 
@@ -1209,7 +1213,7 @@ def run(src, password, dest, folder, tsa_url, name, cert_id, results) -> None:
     except SealError as e:
         results.put(("error", "error", str(e)))
     except Exception as e:
-        results.put(("error", "error", f"Errore durante il blocco del documento.\n\nDettagli: {e}"))
+        results.put(("error", "error", tr("Error while locking the document.\n\nDetails: {error}", error=e)))
 
 
 def sign_run(src, password, dest, folder, tsa_url, name, cert_id, fields, appearance, certify, results) -> None:
@@ -1224,4 +1228,4 @@ def sign_run(src, password, dest, folder, tsa_url, name, cert_id, fields, appear
     except SealError as e:
         results.put(("error", "error", str(e)))
     except Exception as e:
-        results.put(("error", "error", f"Errore durante la firma del documento.\n\nDettagli: {e}"))
+        results.put(("error", "error", tr("Error while signing the document.\n\nDetails: {error}", error=e)))

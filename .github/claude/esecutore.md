@@ -14,7 +14,7 @@ Esegui un ticket di PieDF che l'orchestratore ha già valutato. Il risultato è 
 - **Mai push su `main`, mai merge, mai force push.** Si lavora solo su un branch e si apre una PR.
 - **Non modificare `.github/workflows/`**: il token non lo permette e il push fallirebbe. Se il ticket lo richiede, fai il resto e scrivi nella PR cosa va aggiunto al workflow.
 - Nessuna nuova dipendenza in `requirements.txt` se il ticket non la prevede.
-- Scrivi codice che somiglia a quello che c'è già: stessi nomi, stesso stile, stessa densità di commenti. Testi dell'interfaccia, commenti e messaggi di commit in italiano.
+- Scrivi codice che somiglia a quello che c'è già: stessi nomi, stesso stile, stessa densità di commenti. Testi dell'interfaccia in inglese, sempre con `tr()` / `ntr()`, e la loro traduzione in `piedf/locales/it.json` (vedi «Lingua dell'interfaccia» in CLAUDE.md); commenti e messaggi di commit in italiano.
 - PyMuPDF si importa come `import pymupdf` (mai `fitz`).
 
 ## Controlli

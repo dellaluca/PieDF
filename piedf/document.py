@@ -6,6 +6,7 @@ import pymupdf
 
 from piedf import fonts
 from piedf.fonts import EmbeddedFont
+from piedf.i18n import tr
 from piedf.ink import bounds as ink_bounds
 from piedf.sealing import docmdp_level, signature_count
 
@@ -34,7 +35,7 @@ class OpenError(Exception):
 
 class PasswordRequired(Exception):
     def __init__(self, wrong: bool) -> None:
-        super().__init__("Password errata" if wrong else "Password richiesta")
+        super().__init__(tr("Wrong password") if wrong else tr("Password required"))
         self.wrong = wrong
 
 
@@ -159,7 +160,7 @@ def open_document(path: str, password: str | None = None) -> PdfDocument:
             if not doc.authenticate(password):
                 raise PasswordRequired(wrong=True)
         if doc.page_count == 0:
-            raise OpenError("Il documento non contiene pagine.")
+            raise OpenError(tr("The document has no pages."))
         sizes = []
         broken = 0
         for i in range(doc.page_count):
@@ -172,7 +173,7 @@ def open_document(path: str, password: str | None = None) -> PdfDocument:
                 broken += 1
                 sizes.append(sizes[-1] if sizes else A4)
         if broken == doc.page_count:
-            raise OpenError("Nessuna pagina leggibile.")
+            raise OpenError(tr("No readable pages."))
         xfa = _has_xfa(doc)
         fields = [] if xfa else _read_fields(doc)
         annotations = _read_annotations(doc)
@@ -300,7 +301,7 @@ def set_field_value(page, xref: int, value: str) -> None:
     doc = page.parent
     widget = page.load_widget(xref)
     if widget is None:
-        raise ValueError(f"Campo {xref} non trovato a pagina {page.number + 1}")
+        raise ValueError(tr("Field {xref} not found on page {page}", xref=xref, page=page.number + 1))
     if widget.field_type in (CHECKBOX, RADIO):
         _set_button(doc, widget, value)
         return
@@ -410,7 +411,7 @@ def _read_ink(page, index: int, annot) -> Ink:
         for stroke in annot.vertices or () if stroke
     )
     if not strokes:
-        raise ValueError("Ink senza punti")
+        raise ValueError("Ink annotation without points")
     stroke = annot.colors.get("stroke") or (0.0, 0.0, 0.0)
     width = annot.border.get("width", -1)
     width = width if width and width > 0 else 1.0

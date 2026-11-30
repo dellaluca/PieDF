@@ -23,20 +23,21 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from piedf import sealing
+from piedf.i18n import tr
 
 CRT, KEY = ".crt", ".key"
 EXPORT_SUFFIX = "_sigillo.p12"
 PASSWORD_MIN = 8
 
-BAD_PASSWORD = "Password errata, oppure il file non è un certificato .p12/.pfx."
-UNUSABLE = "Questo file non contiene un certificato utilizzabile per firmare."
-EXPIRED = "Il certificato è scaduto il {date}."
-DUPLICATE = "Questo certificato è già importato."
+BAD_PASSWORD = tr("Wrong password, or the file is not a .p12/.pfx certificate.")
+UNUSABLE = tr("This file does not contain a certificate that can be used for signing.")
+EXPIRED = tr("The certificate expired on {date}.")
+DUPLICATE = tr("This certificate has already been imported.")
 IMPORTED_FOREIGN = (
-    "Il certificato «{name}» è stato importato su un altro PC o da un altro utente: "
-    "importalo di nuovo da Strumenti › Certificati…"
+    tr("The certificate “{name}” was imported on another PC or by another user: import it again "
+        "from Tools › Certificates…")
 )
-GONE = "Il certificato scelto non c'è più: scegline un altro da Strumenti › Certificati…"
+GONE = tr("The chosen certificate is no longer available: choose another one from Tools › Certificates…")
 
 _PEM = re.compile(rb"-----BEGIN CERTIFICATE-----(.+?)-----END CERTIFICATE-----", re.S)
 _FINGERPRINT = re.compile(r"[0-9a-f]{64}")
@@ -60,7 +61,7 @@ class CertInfo:
     @property
     def label(self) -> str:
         """Testo della tendina «Firma con: …»."""
-        return f"{self.name} (sigillo personale)" if self.personal else f"{self.name} ({self.issuer})"
+        return tr("{name} (personal seal)", name=self.name) if self.personal else f"{self.name} ({self.issuer})"
 
 
 @dataclass
@@ -169,7 +170,7 @@ def _is_personal(cert) -> bool:
 def _info(der: bytes, personal: bool, usable: bool) -> CertInfo:
     from cryptography import x509
     cert = x509.load_der_x509_certificate(der)
-    issuer = "Autofirmato" if cert.subject == cert.issuer else _name(cert.issuer)
+    issuer = tr("Self-signed") if cert.subject == cert.issuer else _name(cert.issuer)
     return CertInfo(fingerprint(der), _name(cert.subject), issuer, cert.not_valid_after_utc, personal, usable)
 
 
@@ -276,13 +277,13 @@ def export_personal(folder: Path, password: str) -> bytes:
     from cryptography.hazmat.primitives.serialization import pkcs12
 
     if len(password) < PASSWORD_MIN:
-        raise CertificateError(f"La password deve avere almeno {PASSWORD_MIN} caratteri.")
+        raise CertificateError(tr("The password must be at least {n} characters long.", n=PASSWORD_MIN))
     folder = Path(folder)
     try:
         der = sealing.unprotect((folder / sealing.KEY_FILE).read_bytes())
         cert_der = _pem_blocks((folder / sealing.CERT_FILE).read_bytes())[0]
     except (OSError, ValueError, IndexError) as e:
-        raise CertificateError("Il sigillo personale non si può esportare da questo PC.") from e
+        raise CertificateError(tr("The personal seal cannot be exported from this PC.")) from e
     key = serialization.load_der_private_key(der, password=None)
     cert = x509.load_der_x509_certificate(cert_der)
     return pkcs12.serialize_key_and_certificates(
@@ -311,5 +312,5 @@ def load_signer(folder: Path, fp: str):
         raise sealing.SealError(IMPORTED_FOREIGN.format(name=name)) from e
     expires = cert["tbs_certificate"]["validity"]["not_after"].native
     if expires < datetime.datetime.now(datetime.timezone.utc):
-        raise sealing.SealError(f"Il certificato «{name}» è scaduto il {_date(expires)}.")
+        raise sealing.SealError(tr("The certificate “{name}” expired on {date}.", name=name, date=_date(expires)))
     return cert, keys.PrivateKeyInfo.load(der), [x509.Certificate.load(b) for b in blocks[1:]]

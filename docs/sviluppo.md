@@ -29,6 +29,21 @@ Ogni PR li esegue su Windows nel workflow "Build".
 
 `check_multi_sign.py` («Firma digitalmente», #74) usa due cartelle dati temporanee, «Anna» e «Bruno», ognuna con il suo sigillo personale. Per provare il rifiuto di una modifica non ammessa imposta la variabile d'ambiente `PIEDF_TEST_MODIFICA_VIETATA` (`piedf.sealing.TEST_FORBIDDEN_ENV`), che il processo della firma eredita. Come appaiono le firme in altri lettori PDF si prova a mano.
 
+## Traduzioni
+
+Il codice e i testi dell'interfaccia sono in inglese. Ogni testo mostrato all'utente passa da `tr()` (o `ntr()` per i plurali) di `piedf/i18n.py`:
+
+```python
+from piedf.i18n import ntr, tr
+
+QMessageBox.warning(self, tr("Save Failed"), tr("Unable to write “{name}”.", name=path.name))
+label.setText(ntr("{n} page", "{n} pages", count))
+```
+
+Le traduzioni stanno in `piedf/locales/<codice>.json`, una per lingua: testo inglese → testo tradotto, con gli stessi `{segnaposto}`; i plurali sono una lista (`["{n} pagina", "{n} pagine"]`). `"_language"` è il nome della lingua nella lingua stessa, mostrato in Visualizza › Lingua. Per aggiungere una lingua basta copiare `it.json` con un altro codice (`de.json`, `fr.json`…) e tradurre i valori: un testo che manca resta in inglese.
+
+La lingua si sceglie da Visualizza › Lingua (vale dal riavvio); «Automatica» usa quella di Windows. Per provarne una senza toccare le impostazioni: `set PIEDF_LANG=en` prima di `python -m piedf`. I controlli girano in italiano (`PIEDF_LANG=it`), e `tests/check_i18n.py` controlla che ogni testo abbia la traduzione italiana.
+
 ## Costruire l'exe
 
 Ogni PR costruisce e prova l'exe nel controllo "Build" (senza allegare lo zip). A mano:

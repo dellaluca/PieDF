@@ -3,6 +3,12 @@ from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QMessageBox
 
+from piedf.i18n import tr
+
+
+
+
+
 SAFE_SCHEMES = ("http", "https", "mailto")
 
 
@@ -18,12 +24,12 @@ def open_external(uri: str, parent=None) -> bool:
     address = bytes(url.toEncoded()).decode("ascii")
     Button = QMessageBox.StandardButton
     box = QMessageBox(
-        QMessageBox.Icon.Question, "Link esterno",
-        f"Aprire questo indirizzo nel browser?\n\n{address}",
+        QMessageBox.Icon.Question, tr("External Link"),
+        tr("Open this address in the browser?\n\n{address}", address=address),
         Button.Open | Button.Cancel, parent,
     )
-    box.button(Button.Open).setText("Apri")
-    box.button(Button.Cancel).setText("Annulla")
+    box.button(Button.Open).setText(tr("Open"))
+    box.button(Button.Cancel).setText(tr("Cancel"))
     box.setDefaultButton(Button.Cancel)
     if box.exec() == Button.Open:
         QDesktopServices.openUrl(url)

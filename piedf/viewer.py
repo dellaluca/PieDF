@@ -49,6 +49,7 @@ from piedf.annotations import (
 from piedf import fonts
 from piedf.document import COMBO, LIST, TEXT, FormField, Ink, TextBox, ink_rect
 from piedf.forms import FormValues
+from piedf.i18n import tr
 from piedf.ink import simplify, smooth_points
 from piedf.placements import MIN_HEIGHT, Placement, Placements, clamp_rect, default_rect
 from piedf.renderer import Renderer
@@ -105,7 +106,7 @@ class PageLink:
 
     @property
     def tooltip(self) -> str:
-        return f"Vai a pagina {self.page + 1}" if self.kind == "goto" else self.uri
+        return tr("Go to page {page}", page=self.page + 1) if self.kind == "goto" else self.uri
 
 
 class FitMode(Enum):
@@ -603,7 +604,7 @@ class PdfView(QAbstractScrollArea):
                 setattr(box, key, value)
         else:
             rect = fitted_rect(box, to_qrect(box.rect), self._sizes[box.page], **changes)
-            self._annotations.update(box, "formato casella di testo", rect=to_tuple(rect), **changes)
+            self._annotations.update(box, tr("text box format"), rect=to_tuple(rect), **changes)
         if box is self._editing_box:
             self._style_box_editor()
             self._place_editor()
@@ -961,7 +962,7 @@ class PdfView(QAbstractScrollArea):
             painter.drawText(
                 self.viewport().rect(),
                 Qt.AlignmentFlag.AlignCenter,
-                "Trascina qui un PDF oppure usa File › Apri (Ctrl+O)",
+                tr("Drag a PDF here or use File › Open (Ctrl+O)"),
             )
             return
 
@@ -1480,19 +1481,19 @@ class PdfView(QAbstractScrollArea):
         elif self._ink_drag is not None and event.button() == Qt.MouseButton.LeftButton:
             ink, start, _ = self._ink_drag
             self._ink_drag = None
-            self._annotations.set_values(ink, start, "spostamento tratto")
+            self._annotations.set_values(ink, start, tr("move stroke"))
             self._update_cursor()
         elif self._drag is not None and event.button() == Qt.MouseButton.LeftButton:
             placement, start_rect, _, corner = self._drag
             self._drag = None
-            text = "spostamento firma" if corner is None else "ridimensionamento firma"
+            text = tr("move signature") if corner is None else tr("resize signature")
             # Tutto il trascinamento diventa un solo passo di annulla.
             self._placements.set_rect(placement, start_rect, QRectF(placement.rect), text)
             self._update_cursor()
         elif self._box_drag is not None and event.button() == Qt.MouseButton.LeftButton:
             box, start_rect, _, side = self._box_drag
             self._box_drag = None
-            text = "spostamento casella di testo" if side is None else "larghezza casella di testo"
+            text = tr("move text box") if side is None else tr("text box width")
             self._annotations.set_rect(box, start_rect, to_qrect(box.rect), text)
             self._update_cursor()
         elif self._selecting and event.button() == Qt.MouseButton.LeftButton:
@@ -2172,7 +2173,7 @@ class PdfView(QAbstractScrollArea):
                     changes["font"] = "Helv"
                     self.font_fallback.emit(box.font)
                 rect = fitted_rect(box, to_qrect(box.rect), self._sizes[box.page], **changes)
-                self._annotations.update(box, "modifica testo", rect=to_tuple(rect), **changes)
+                self._annotations.update(box, tr("edit text"), rect=to_tuple(rect), **changes)
         finally:
             self._committing = False
 

@@ -61,6 +61,11 @@ import multiprocessing
 import os
 import queue
 
+from piedf.i18n import tr
+
+
+
+
 PARENT_POLL_S = 1.0  # ogni quanto un processo che aspetta controlla che la GUI ci sia ancora
 
 
@@ -99,7 +104,7 @@ def run(requests, results) -> None:
                 try:
                     doc = pymupdf.open(path)
                     if doc.needs_pass and not doc.authenticate(password or ""):
-                        raise ValueError("Password errata")
+                        raise ValueError(tr("Wrong password"))
                 except Exception as e:
                     doc = None
                     results.put(("error", gen, str(e)))
@@ -119,7 +124,7 @@ def run(requests, results) -> None:
                 try:
                     set_field_value(doc[page], xref, value)
                 except Exception as e:
-                    results.put(("error", gen, f"Campo {xref}: {e}"))
+                    results.put(("error", gen, tr("Field {xref}: {error}", xref=xref, error=e)))
                 results.put(("field", gen, page))
             elif kind == "links" and msg[1] == gen and doc is not None:
                 page = msg[2]
@@ -127,14 +132,14 @@ def run(requests, results) -> None:
                     results.put(("links", gen, page, _links(doc, page)))
                 except Exception as e:
                     results.put(("links", gen, page, []))
-                    results.put(("error", gen, f"Link di pagina {page + 1}: {e}"))
+                    results.put(("error", gen, tr("Links of page {page}: {error}", page=page + 1, error=e)))
             elif kind == "words" and msg[1] == gen and doc is not None:
                 page = msg[2]
                 try:
                     results.put(("words", gen, page, _words(doc[page])))
                 except Exception as e:
                     results.put(("words", gen, page, []))
-                    results.put(("error", gen, f"Testo di pagina {page + 1}: {e}"))
+                    results.put(("error", gen, tr("Text of page {page}: {error}", page=page + 1, error=e)))
             msg = _get_nowait(requests)
 
         if doc is None:
@@ -146,7 +151,7 @@ def run(requests, results) -> None:
                 pix = _render(doc, page, scale, cleaned)
                 results.put(("thumb", gen, page, pix.width, pix.height, pix.stride, pix.samples))
             except Exception as e:
-                results.put(("error", gen, f"Miniatura di pagina {page + 1}: {e}"))
+                results.put(("error", gen, tr("Thumbnail of page {page}: {error}", page=page + 1, error=e)))
             continue
         if not wanted:
             if search is not None:
@@ -158,7 +163,7 @@ def run(requests, results) -> None:
                     if rects:
                         results.put(("hits", gen, sid, page, rects))
                 except Exception as e:
-                    results.put(("error", gen, f"Ricerca a pagina {page + 1}: {e}"))
+                    results.put(("error", gen, tr("Search on page {page}: {error}", page=page + 1, error=e)))
                 if not pages:
                     results.put(("search_done", gen, sid, search[4]))
                     search = None
@@ -169,7 +174,7 @@ def run(requests, results) -> None:
             pix = _render(doc, page, scale, cleaned)
             results.put(("page", gen, page, scale, pix.width, pix.height, pix.stride, pix.samples))
         except Exception as e:
-            results.put(("error", gen, f"Pagina {page + 1}: {e}"))
+            results.put(("error", gen, tr("Page {page}: {error}", page=page + 1, error=e)))
 
 
 def _render(doc, page: int, scale: float, cleaned: set[int]):
@@ -224,7 +229,7 @@ def print_pages(path, password, items, slots, acks, results) -> None:
     try:
         doc = pymupdf.open(path)
         if doc.needs_pass and not doc.authenticate(password or ""):
-            raise ValueError("Password errata")
+            raise ValueError(tr("Wrong password"))
     except Exception as e:
         results.put(("error", str(e)))
         return
@@ -240,10 +245,10 @@ def print_pages(path, password, items, slots, acks, results) -> None:
             buf = shms[n % PRINT_AHEAD].buf
             size = pix.stride * pix.height
             if size > len(buf):
-                raise ValueError("pagina più grande del previsto")
+                raise ValueError("page larger than expected")
             buf[:size] = pix.samples_mv
         except Exception as e:
-            results.put(("error", f"Pagina {page + 1}: {e}"))
+            results.put(("error", tr("Page {page}: {error}", page=page + 1, error=e)))
             return
         results.put(("page", n, pix.width, pix.height, pix.stride, time.perf_counter() - t))
         del pix, buf
@@ -299,7 +304,7 @@ def thumbnails(requests, results) -> None:
                 path, password = sources[sid]
                 doc = pymupdf.open(path)
                 if doc.needs_pass and not doc.authenticate(password or ""):
-                    raise ValueError("Password errata")
+                    raise ValueError(tr("Wrong password"))
                 docs[sid] = doc
             pix = doc[page].get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False, annots=True)
             results.put(("thumb", sid, page, pix.width, pix.height, pix.stride, pix.samples))
@@ -321,7 +326,7 @@ def copy_words(path, password, pages, conn) -> None:
     try:
         doc = pymupdf.open(path)
         if doc.needs_pass and not doc.authenticate(password or ""):
-            raise ValueError("Password errata")
+            raise ValueError(tr("Wrong password"))
         for page in pages:
             conn.send(("words", page, _words(doc[page])))
         conn.send(("done",))

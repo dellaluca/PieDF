@@ -24,23 +24,24 @@ from PySide6.QtWidgets import (
 )
 
 from piedf import certificates, sealing
+from piedf.i18n import tr
 
 DEFAULT_KEY = "lock/certificate"
 
-EXPORT_TEXT = "Conserva il file e la password in un posto sicuro: chi li ha entrambi può firmare a nome tuo."
+EXPORT_TEXT = tr("Keep the file and the password in a safe place: anyone who has both can sign on your behalf.")
 DELETE_PERSONAL = (
-    "Eliminare il sigillo personale? I PDF già bloccati restano validi, ma non potrai più "
-    "firmarne altri con questo sigillo."
+    tr("Delete the personal seal? PDFs already locked stay valid, but you will no longer be "
+        "able to sign others with this seal.")
 )
-DELETE_IMPORTED = "Eliminare il certificato «{name}»? I PDF già firmati restano validi."
+DELETE_IMPORTED = tr("Delete the certificate “{name}”? PDFs already signed stay valid.")
 REPLACE_PERSONAL = (
-    "Questo è un sigillo personale esportato da PieDF. Diventerà il sigillo personale di questo "
-    "PC al posto di quello che c'è: i PDF già bloccati restano validi, ma non potrai più "
-    "firmarne altri con il sigillo attuale."
+    tr("This is a personal seal exported from PieDF. It will become the personal seal of this "
+        "PC in place of the current one: PDFs already locked stay valid, but you will no longer "
+        "be able to sign others with the current seal.")
 )
 EMPTY_TEXT = (
-    "Nessun certificato. Il sigillo personale si crea al primo «Salva e blocca»; con «Importa…» "
-    "puoi usare un certificato .p12/.pfx o un sigillo esportato da un altro PC."
+    tr("No certificates. The personal seal is created the first time you use “Save and Lock”; "
+        "with “Import…” you can use a .p12/.pfx certificate or a seal exported from another PC.")
 )
 
 
@@ -48,7 +49,7 @@ def _ask(parent, title: str, text: str, yes: str) -> bool:
     Button = QMessageBox.StandardButton
     box = QMessageBox(QMessageBox.Icon.Question, title, text, Button.Ok | Button.Cancel, parent)
     box.button(Button.Ok).setText(yes)
-    box.button(Button.Cancel).setText("Annulla")
+    box.button(Button.Cancel).setText(tr("Cancel"))
     box.setDefaultButton(Button.Cancel)
     return box.exec() == Button.Ok
 
@@ -57,11 +58,11 @@ def ask_foreign(parent) -> str:
     """«Il sigillo personale è stato creato su un altro PC…»: "new" (Crea nuovo), "import"
     (Importa il sigillo…) oppure "" (Annulla)."""
     Button = QMessageBox.StandardButton
-    box = QMessageBox(QMessageBox.Icon.Question, "Sigillo personale", sealing.FOREIGN,
+    box = QMessageBox(QMessageBox.Icon.Question, tr("Personal Seal"), sealing.FOREIGN,
                       Button.Ok | Button.Cancel, parent)
-    box.button(Button.Ok).setText("Crea nuovo")
-    box.button(Button.Cancel).setText("Annulla")
-    imported = box.addButton("Importa il sigillo…", QMessageBox.ButtonRole.ActionRole)
+    box.button(Button.Ok).setText(tr("Create New"))
+    box.button(Button.Cancel).setText(tr("Cancel"))
+    imported = box.addButton(tr("Import the Seal…"), QMessageBox.ButtonRole.ActionRole)
     box.setDefaultButton(Button.Cancel)
     result = box.exec()
     if box.clickedButton() is imported:
@@ -72,18 +73,18 @@ def ask_foreign(parent) -> str:
 def import_certificate(parent, folder: Path, settings) -> str | None:
     """Sceglie un .p12/.pfx, chiede la password (di nuovo se sbagliata) e lo importa.
     Impronta del certificato importato, None se annullato o rifiutato (niente scritto)."""
-    path, _ = QFileDialog.getOpenFileName(parent, "Importa certificato", "",
-                                          "Certificati (*.p12 *.pfx);;Tutti i file (*)")
+    path, _ = QFileDialog.getOpenFileName(parent, tr("Import Certificate"), "",
+                                          tr("Certificates (*.p12 *.pfx);;All files (*)"))
     if not path:
         return None
     try:
         data = Path(path).read_bytes()
     except OSError as e:
-        QMessageBox.critical(parent, "Importa certificato", f"Impossibile leggere il file.\n\nDettagli: {e}")
+        QMessageBox.critical(parent, tr("Import Certificate"), tr("Unable to read the file.\n\nDetails: {error}", error=e))
         return None
-    prompt = f"Password di «{Path(path).name}»:"
+    prompt = tr("Password of “{name}”:", name=Path(path).name)
     while True:
-        password, ok = QInputDialog.getText(parent, "Importa certificato", prompt, QLineEdit.EchoMode.Password)
+        password, ok = QInputDialog.getText(parent, tr("Import Certificate"), prompt, QLineEdit.EchoMode.Password)
         if not ok:
             return None
         QApplication.setOverrideCursor(Qt.CursorShape.BusyCursor)
@@ -92,18 +93,18 @@ def import_certificate(parent, folder: Path, settings) -> str | None:
         except certificates.CertificateError as e:
             QApplication.restoreOverrideCursor()
             if str(e) == certificates.BAD_PASSWORD:
-                prompt = f"Password errata. Password di «{Path(path).name}»:"
+                prompt = tr("Wrong password. Password of “{name}”:", name=Path(path).name)
                 continue
-            QMessageBox.warning(parent, "Importa certificato", str(e))
+            QMessageBox.warning(parent, tr("Import Certificate"), str(e))
             return None
         QApplication.restoreOverrideCursor()
         break
-    if pending.replaces and not _ask(parent, "Sigillo personale", REPLACE_PERSONAL, "Sostituisci"):
+    if pending.replaces and not _ask(parent, tr("Personal Seal"), REPLACE_PERSONAL, tr("Replace")):
         return None
     try:
         certificates.install(folder, pending)
     except OSError as e:
-        QMessageBox.critical(parent, "Importa certificato", f"Impossibile salvare il certificato.\n\nDettagli: {e}")
+        QMessageBox.critical(parent, tr("Import Certificate"), tr("Unable to save the certificate.\n\nDetails: {error}", error=e))
         return None
     # Chi importa un certificato vero vuole usarlo: diventa il predefinito se non se n'è scelto uno.
     if not pending.personal and not settings.value(DEFAULT_KEY, "", type=str):
@@ -116,7 +117,7 @@ class ExportPasswordDialog(QDialog):
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Esporta il sigillo personale")
+        self.setWindowTitle(tr("Export the Personal Seal"))
         text = QLabel(EXPORT_TEXT)
         text.setWordWrap(True)
         self.first = QLineEdit()
@@ -126,13 +127,13 @@ class ExportPasswordDialog(QDialog):
             edit.textChanged.connect(self._update_ok)
         self.hint = QLabel()
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Esporta…")
-        self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Annulla")
+        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText(tr("Export…"))
+        self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(tr("Cancel"))
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
         form = QFormLayout()
-        form.addRow("Password:", self.first)
-        form.addRow("Ripeti la password:", self.second)
+        form.addRow(tr("Password:"), self.first)
+        form.addRow(tr("Repeat the password:"), self.second)
         layout = QVBoxLayout(self)
         layout.addWidget(text)
         layout.addLayout(form)
@@ -144,9 +145,9 @@ class ExportPasswordDialog(QDialog):
     def _update_ok(self) -> None:
         first, second = self.first.text(), self.second.text()
         if len(first) < certificates.PASSWORD_MIN:
-            hint = f"Almeno {certificates.PASSWORD_MIN} caratteri."
+            hint = tr("At least {n} characters.", n=certificates.PASSWORD_MIN)
         elif first != second:
-            hint = "Le due password non coincidono."
+            hint = tr("The two passwords do not match.")
         else:
             hint = ""
         self.hint.setText(hint)
@@ -159,8 +160,9 @@ class ExportPasswordDialog(QDialog):
 def export_seal(parent, folder: Path) -> bool:
     """Password, file di destinazione (`<nome>_sigillo.p12`) e scrittura. True se esportato."""
     if sealing.identity_state(folder) != "ok":
-        QMessageBox.warning(parent, "Esporta il sigillo personale",
-                            "Il sigillo personale è stato creato su un altro PC: da qui non si può esportare.")
+        QMessageBox.warning(parent, tr("Export the Personal Seal"),
+                            tr("The personal seal was created on another PC: it cannot be "
+                                "exported from here."))
         return False
     dialog = ExportPasswordDialog(parent)
     accepted = dialog.exec() == QDialog.DialogCode.Accepted
@@ -169,7 +171,7 @@ def export_seal(parent, folder: Path) -> bool:
     if not accepted:
         return False
     proposed = str(Path.home() / certificates.export_name(folder))
-    dest, _ = QFileDialog.getSaveFileName(parent, "Esporta il sigillo personale", proposed, "Certificati (*.p12)")
+    dest, _ = QFileDialog.getSaveFileName(parent, tr("Export the Personal Seal"), proposed, tr("Certificates (*.p12)"))
     if not dest:
         return False
     if not Path(dest).suffix:
@@ -178,11 +180,12 @@ def export_seal(parent, folder: Path) -> bool:
         data = certificates.export_personal(folder, password)
         sealing._write_atomic(Path(dest), data)
     except certificates.CertificateError as e:
-        QMessageBox.warning(parent, "Esporta il sigillo personale", str(e))
+        QMessageBox.warning(parent, tr("Export the Personal Seal"), str(e))
         return False
     except OSError as e:
-        QMessageBox.critical(parent, "Esporta il sigillo personale",
-                             f"Impossibile scrivere «{Path(dest).name}».\n\nDettagli: {e}")
+        QMessageBox.critical(parent, tr("Export the Personal Seal"),
+                             tr("Unable to write “{name}”.\n\nDetails: {error}",
+                                 name=Path(dest).name, error=e))
         return False
     return True
 
@@ -192,23 +195,23 @@ class CertificatesDialog(QDialog):
 
     def __init__(self, folder: Path, settings, parent=None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Certificati")
+        self.setWindowTitle(tr("Certificates"))
         self._folder = Path(folder)
         self._settings = settings
         self._entries: list[certificates.CertInfo] = []
-        text = QLabel("Certificati con cui «Salva e blocca» firma i PDF.")
+        text = QLabel(tr("Certificates that “Save and Lock” uses to sign PDFs."))
         text.setWordWrap(True)
         self.tree = QTreeWidget()
         self.tree.setRootIsDecorated(False)
-        self.tree.setHeaderLabels(["Nome", "Emittente", "Scadenza", "Predefinito"])
+        self.tree.setHeaderLabels([tr("Name"), tr("Issuer"), tr("Expires"), tr("Default")])
         self.tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.tree.currentItemChanged.connect(self._update_buttons)
         self.empty = QLabel(EMPTY_TEXT)
         self.empty.setWordWrap(True)
-        self.import_button = QPushButton("&Importa…")
-        self.export_button = QPushButton("&Esporta…")
-        self.default_button = QPushButton("Usa come &predefinito")
-        self.delete_button = QPushButton("E&limina")
+        self.import_button = QPushButton(tr("&Import…"))
+        self.export_button = QPushButton(tr("&Export…"))
+        self.default_button = QPushButton(tr("Use as &Default"))
+        self.delete_button = QPushButton(tr("&Delete"))
         self.import_button.clicked.connect(self.import_certificate)
         self.export_button.clicked.connect(self.export_selected)
         self.default_button.clicked.connect(self.make_default)
@@ -218,7 +221,7 @@ class CertificatesDialog(QDialog):
             row.addWidget(button)
         row.addStretch(1)
         close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-        close.button(QDialogButtonBox.StandardButton.Close).setText("Chiudi")
+        close.button(QDialogButtonBox.StandardButton.Close).setText(tr("Close"))
         close.rejected.connect(self.reject)
         layout = QVBoxLayout(self)
         layout.addWidget(text)
@@ -239,9 +242,9 @@ class CertificatesDialog(QDialog):
         default = self.default()
         self.tree.clear()
         for info in self._entries:
-            name = f"{info.name} (sigillo personale)" if info.personal else info.name
+            name = tr("{name} (personal seal)", name=info.name) if info.personal else info.name
             if not info.usable:
-                name += " – non utilizzabile su questo PC"
+                name += tr(" – not usable on this PC")
             item = QTreeWidgetItem([name, info.issuer, info.expires.astimezone().strftime("%d/%m/%Y"),
                                     "✓" if info.fingerprint == default else ""])
             item.setData(0, Qt.ItemDataRole.UserRole, info.fingerprint)
@@ -291,12 +294,12 @@ class CertificatesDialog(QDialog):
         if info is None:
             return
         text = DELETE_PERSONAL if info.personal else DELETE_IMPORTED.format(name=info.name)
-        if not _ask(self, "Elimina certificato", text, "Elimina"):
+        if not _ask(self, tr("Delete Certificate"), text, tr("Delete")):
             return
         try:
             certificates.delete(self._folder, info.fingerprint)
         except OSError as e:
-            QMessageBox.critical(self, "Elimina certificato", f"Impossibile eliminare il certificato.\n\nDettagli: {e}")
+            QMessageBox.critical(self, tr("Delete Certificate"), tr("Unable to delete the certificate.\n\nDetails: {error}", error=e))
         if self._settings.value(DEFAULT_KEY, "", type=str) == info.fingerprint:
             self._settings.remove(DEFAULT_KEY)
         self.refresh()

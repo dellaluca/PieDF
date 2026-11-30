@@ -15,10 +15,11 @@ from PySide6.QtCore import QObject, QRectF, Signal
 from PySide6.QtGui import QImage, QUndoCommand, QUndoStack
 
 from piedf.document import FONTS, Annotation, Ink, TextBox, add_text_box, ink_rect, longest_word, text_box_height
+from piedf.i18n import tr
 from piedf.ink import bounds, stroke_distance, translated
 
 FONT_LABELS = {"Helv": "Helvetica", "TiRo": "Times", "Cour": "Courier"}
-COLORS = {"#000000": "Nero", "#1a3fbf": "Blu", "#c00000": "Rosso"}
+COLORS = {"#000000": tr("Black"), "#1a3fbf": tr("Blue"), "#c00000": tr("Red")}
 MIN_SIZE, MAX_SIZE = 8, 36
 DEFAULT_STYLE = {"font": FONTS[0], "size": 11.0, "color": "#000000", "align": 0}
 NEW_BOX_WIDTH = 180.0  # punti
@@ -27,10 +28,10 @@ IMAGE_CACHE = 200  # immagini delle caselle tenute in memoria
 
 # Disegno (#22): strumenti, colori e spessori.
 PEN, HIGHLIGHTER, ERASER = "pen", "highlighter", "eraser"
-TOOL_LABELS = {PEN: "Penna", HIGHLIGHTER: "Evidenziatore", ERASER: "Gomma"}
-PEN_COLORS = {"#000000": "Nero", "#1a3fbf": "Blu", "#c00000": "Rosso", "#1e8c3a": "Verde"}
-PEN_WIDTHS = {1.0: "Sottile", 2.0: "Medio", 4.0: "Spesso"}
-HIGHLIGHTER_COLORS = {"#ffe600": "Giallo", "#5fe05f": "Verde", "#ff7ac0": "Rosa"}
+TOOL_LABELS = {PEN: tr("Pen"), HIGHLIGHTER: tr("Highlighter"), ERASER: tr("Eraser")}
+PEN_COLORS = {"#000000": tr("Black"), "#1a3fbf": tr("Blue"), "#c00000": tr("Red"), "#1e8c3a": tr("Green")}
+PEN_WIDTHS = {1.0: tr("Thin"), 2.0: tr("Medium"), 4.0: tr("Thick")}
+HIGHLIGHTER_COLORS = {"#ffe600": tr("Yellow"), "#5fe05f": tr("Green"), "#ff7ac0": tr("Pink")}
 HIGHLIGHTER_WIDTH = 12.0
 HIGHLIGHTER_OPACITY = 0.35
 DEFAULT_DRAW = {"tool": PEN, "pen_color": "#000000", "pen_width": 2.0, "highlighter_color": "#ffe600"}
@@ -221,13 +222,13 @@ def _render(box: TextBox, scale: float) -> QImage:
 
 def _label(item: Annotation) -> str:
     if isinstance(item, TextBox):
-        return "casella di testo"
-    return "tratto" if isinstance(item, Ink) else "annotazione"
+        return tr("text box")
+    return tr("stroke") if isinstance(item, Ink) else tr("annotation")
 
 
 class _AddCommand(QUndoCommand):
     def __init__(self, model: Annotations, item: Annotation, select: bool) -> None:
-        super().__init__(f"inserimento {_label(item)}")
+        super().__init__(tr("insert {item}", item=_label(item)))
         self._model, self._item, self._select = model, item, select
         self._index = len(model.items)
 
@@ -240,7 +241,7 @@ class _AddCommand(QUndoCommand):
 
 class _RemoveCommand(QUndoCommand):
     def __init__(self, model: Annotations, item: Annotation) -> None:
-        super().__init__(f"eliminazione {_label(item)}")
+        super().__init__(tr("delete {item}", item=_label(item)))
         self._model, self._item = model, item
         self._index = model.items.index(item)
 

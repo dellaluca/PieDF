@@ -8,6 +8,7 @@ from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QUndoCommand, QUndoStack
 
 from piedf.document import CHECKBOX, OFF, RADIO, FormField
+from piedf.i18n import tr
 
 
 class FormValues(QObject):
@@ -70,7 +71,8 @@ class FormValues(QObject):
 
 
 def _text(field: FormField) -> str:
-    return {CHECKBOX: "casella", RADIO: "scelta"}.get(field.type, "campo") + f" «{field.name}»"
+    kind = {CHECKBOX: tr("checkbox"), RADIO: tr("option")}.get(field.type, tr("field"))
+    return tr("{kind} “{name}”", kind=kind, name=field.name)
 
 
 class _ValueCommand(QUndoCommand):

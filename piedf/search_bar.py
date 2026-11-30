@@ -11,14 +11,15 @@ from PySide6.QtWidgets import QCheckBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
 
 from piedf.annotations import Annotations, to_qrect
 from piedf.document import TextBox
+from piedf.i18n import tr
 from piedf.renderer import Renderer
 
 DELAY_MS = 300  # ritardo tra l'ultimo tasto e la ricerca
 # I risultati che arrivano insieme si mettono in ordine una volta sola: con molti risultati
 # riordinarli a ogni pagina bloccherebbe la GUI.
 REBUILD_MS = 40
-NO_RESULTS = "Nessun risultato"
-NO_TEXT = "Questo documento non contiene testo ricercabile"
+NO_RESULTS = tr("No results")
+NO_TEXT = tr("This document has no searchable text")
 FIELD_STYLE = "QLineEdit { border: 1px solid #d93025; border-radius: 2px; padding: 1px; }"
 
 
@@ -41,24 +42,24 @@ class SearchBar(QFrame):
         layout.setContentsMargins(6, 4, 6, 4)
         layout.setSpacing(4)
         self.field = QLineEdit()
-        self.field.setPlaceholderText("Trova nel documento")
+        self.field.setPlaceholderText(tr("Find in document"))
         self.field.setMinimumWidth(220)
         self.field.setClearButtonEnabled(True)
         self.field.installEventFilter(self)
         self.field.textChanged.connect(self._schedule)
         layout.addWidget(self.field)
-        self.prev_button = self._button("◀", "Precedente (Maiusc+Invio, Maiusc+F3)", self.previous)
+        self.prev_button = self._button("◀", tr("Previous (Shift+Enter, Shift+F3)"), self.previous)
         layout.addWidget(self.prev_button)
-        self.next_button = self._button("▶", "Successivo (Invio, F3)", self.next)
+        self.next_button = self._button("▶", tr("Next (Enter, F3)"), self.next)
         layout.addWidget(self.next_button)
         self.count_label = QLabel()
         self.count_label.setMinimumWidth(90)
         layout.addWidget(self.count_label)
-        self.case_box = QCheckBox("Maiuscole/minuscole")
+        self.case_box = QCheckBox(tr("Match case"))
         self.case_box.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.case_box.toggled.connect(lambda _: self._start())
         layout.addWidget(self.case_box)
-        layout.addWidget(self._button("✕", "Chiudi (Esc)", self.close_bar))
+        layout.addWidget(self._button("✕", tr("Close (Esc)"), self.close_bar))
 
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)

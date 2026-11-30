@@ -59,7 +59,9 @@ def keep(dest: str) -> bool:
     return True
 
 
-DATAS = [(str(ROOT / "piedf" / "assets"), "piedf/assets"), (str(ROOT / "LICENSE"), ".")]
+# Traduzioni dell'interfaccia (#65): un dizionario JSON per lingua, letto da piedf/i18n.py.
+DATAS = [(str(ROOT / "piedf" / "assets"), "piedf/assets"), (str(ROOT / "piedf" / "locales"), "piedf/locales"),
+         (str(ROOT / "LICENSE"), ".")]
 HIDDEN = []
 if sys.platform == "win32":
     # pyHanko firma con l'ora locale (tzlocal → zoneinfo): su Windows i fusi orari vengono dal
