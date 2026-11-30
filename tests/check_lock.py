@@ -485,6 +485,98 @@ def main():
     check("1. bloccare sullo stesso file aperto", started and done and sealed_ok(status, emb) and w._path == str(over),
           str(errors[-1:]))
 
+    # --- #72: casella di testo in un font installato (#59, incorporato) e poi bloccata ---
+    from piedf import fonts
+    installed = fonts.installed()
+    # Lo stesso font di prova di check_text_boxes.py.
+    choice = next((f for f in ("Georgia", "Segoe UI", "Lato", "DejaVu Serif", "Liberation Serif", "DejaVu Sans")
+                   if f in installed), None)
+    check("#72 un font installato da provare", choice is not None, str(sorted(installed)))
+    if choice is not None:
+        sample = "Città perché € 10 è così"
+        box_rect = (72, 120, 360, 150)
+
+        def font_page_state(path):
+            """(testo, font della pagina, immagini, annotazioni, render della zona della casella)."""
+            d = pymupdf.open(path)
+            page = d[0]
+            clip = pymupdf.Rect(box_rect) + (-4, -4, 4, 4)
+            pix = page.get_pixmap(matrix=pymupdf.Matrix(3, 3), clip=clip, alpha=False,
+                                  colorspace=pymupdf.csGRAY)
+            state = (page.get_text(), d.get_page_fonts(0, full=True), page.get_images(full=True),
+                     list(page.annots()), (pix.width, pix.height, bytes(pix.samples)))
+            d.close()
+            return state
+
+        def embedded(page_fonts):
+            """BaseFont dei font incorporati (estensione diversa da «n/a») che nominano la famiglia scelta."""
+            key = choice.replace(" ", "")[:5]
+            return [f[3] for f in page_fonts if f[1] != "n/a" and key in f[3].replace("#20", "").replace(" ", "")]
+
+        def differing(a, b):
+            """Quota di pixel che differiscono di più di 64 livelli di grigio (stessa dimensione)."""
+            if a[:2] != b[:2]:
+                return 1.0
+            diff = sum(1 for x, y in zip(a[2], b[2]) if abs(x - y) > 64)
+            return diff / len(a[2])
+
+        def inked(img):
+            return sum(1 for x in img[2] if x < 128)
+
+        # A. Casella salvata (font incorporato in subset), poi «Salva e blocca» del file riaperto.
+        font_src = work / "font.pdf"
+        shutil.copy(PDFS / "semplice.pdf", font_src)
+        w.open_file(str(font_src))
+        pump(0.3)
+        w.annotations.add(TextBox(0, box_rect, text=sample, font=choice, size=14, color="#c00000"))
+        pump(0.1)
+        saved = work / "font_prima.pdf"
+        save_answers[:] = [str(saved)]
+        check("#72 casella col font installato salvata", w.save_as() and saved.exists() and not errors, str(errors[-1:]))
+        pump(0.3)
+        before = font_page_state(saved)
+        check("#72 prima del blocco: testo estraibile, font solo nell'aspetto della casella (non nella pagina)",
+              embedded(before[1]) == [] and sample in before[0] and inked(before[4]) > 100,
+              f"{repr(before[0][:80])} {inked(before[4])}")
+        # Prima del blocco il font sta nell'aspetto dell'annotazione, non nelle risorse della pagina.
+        boxes_before = [a for a in w.annotations.items if isinstance(a, TextBox)]
+        check("#72 riaperto: la casella usa il font incorporato",
+              len(boxes_before) == 1 and boxes_before[0].font == choice and boxes_before[0].embedded is not None,
+              str(boxes_before))
+        sealed_font = work / "font_bloccato.pdf"
+        started, done = lock(sealed_font)
+        check("#72 A. bloccato", started and done and sealed_font.exists() and not errors, str(errors[-1:]))
+        after = font_page_state(sealed_font)
+        check("#72 A. 1: dopo il blocco get_text contiene il testo (accenti ed €)", sample in after[0], repr(after[0][:120]))
+        check("#72 A. 1: resta testo, non immagine (nessuna immagine nella pagina, nessuna annotazione)",
+              len(after[2]) == len(before[2]) and not after[3], f"{after[2]} {after[3]}")
+        check("#72 A. 2: il font è ancora incorporato (get_page_fonts)", embedded(after[1]), str(after[1]))
+        diff = differing(before[4], after[4])
+        check("#72 A. 2: la zona della casella si vede uguale prima e dopo", inked(after[4]) > 100 and diff < 0.005,
+              f"{diff * 100:.2f}% di pixel diversi")
+        status, emb = validate(sealed_font)
+        check("#72 A. 3: pyHanko: sigillo integro", sealed_ok(status, emb), str(status and status.summary()))
+
+        # B. Casella non salvata: «Salva e blocca» la scrive (font installato) e la appiattisce in un passo.
+        shutil.copy(PDFS / "semplice.pdf", font_src)
+        w.open_file(str(font_src))
+        pump(0.3)
+        w.annotations.add(TextBox(0, box_rect, text=sample, font=choice, size=14, color="#c00000"))
+        pump(0.1)
+        sealed_direct = work / "font_bloccato_subito.pdf"
+        started, done = lock(sealed_direct)
+        check("#72 B. bloccato con la casella non salvata", started and done and sealed_direct.exists() and not errors,
+              str(errors[-1:]))
+        direct = font_page_state(sealed_direct)
+        check("#72 B. 1: testo estraibile, nessuna immagine né annotazione",
+              sample in direct[0] and len(direct[2]) == len(before[2]) and not direct[3], repr(direct[0][:120]))
+        check("#72 B. 2: font incorporato", embedded(direct[1]), str(direct[1]))
+        diff = differing(before[4], direct[4])
+        check("#72 B. 2: si vede come la casella salvata", inked(direct[4]) > 100 and diff < 0.005,
+              f"{diff * 100:.2f}% di pixel diversi")
+        status, emb = validate(sealed_direct)
+        check("#72 B. 3: pyHanko: sigillo integro", sealed_ok(status, emb), str(status and status.summary()))
+
     # --- Annullare durante il sigillo ---
     cancel_src = work / "annulla.pdf"
     shutil.copy(PDFS / "lungo_350.pdf", cancel_src)
