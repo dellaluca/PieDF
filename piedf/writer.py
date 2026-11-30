@@ -13,6 +13,7 @@ from pathlib import Path
 import pymupdf
 
 from piedf.document import Ink, TextBox, add_ink, add_text_box, embed_fonts, set_field_value
+from piedf.i18n import tr
 
 TMP_SUFFIX = ".piedf-tmp"
 
@@ -56,9 +57,9 @@ def save_with_signatures(
         try:
             doc = pymupdf.open(src)
         except Exception as e:
-            raise SaveError(f"Impossibile rileggere il documento originale.\n\nDettagli: {e}") from e
+            raise SaveError(tr("Unable to read the original document again.\n\nDetails: {error}", error=e)) from e
         if doc.needs_pass and not doc.authenticate(password or ""):
-            raise SaveError("Password del documento non valida.")
+            raise SaveError(tr("Invalid document password."))
 
         for page, xref, value in fields:
             set_field_value(doc[page], xref, value)
@@ -89,7 +90,7 @@ def save_with_signatures(
             elif pl.image_path in streams:
                 source = {"stream": streams[pl.image_path]}
             else:
-                raise SaveError(f"L'immagine della firma «{pl.image_path.name}» non esiste più.")
+                raise SaveError(tr("The signature image “{name}” no longer exists.", name=pl.image_path.name))
             xrefs[pl.image_path] = page.insert_image(
                 visible * page.derotation_matrix,  # da coordinate "come si vede" a quelle della pagina
                 rotate=page.rotation,  # tiene la firma dritta sulle pagine ruotate
@@ -119,7 +120,7 @@ def save_with_signatures(
     except SaveError:
         raise
     except Exception as e:
-        raise SaveError(f"Errore durante la scrittura delle firme.\n\nDettagli: {e}") from e
+        raise SaveError(tr("Error while writing the signatures.\n\nDetails: {error}", error=e)) from e
     finally:
         if doc is not None:
             doc.close()
@@ -131,7 +132,6 @@ def save_with_signatures(
 
 def _write_message(dest: str, error: Exception) -> str:
     return (
-        f"Impossibile scrivere «{Path(dest).name}».\n\n"
-        "La cartella potrebbe non essere scrivibile oppure il file è aperto in un altro programma.\n\n"
-        f"Dettagli: {error}"
+        tr("Unable to write “{name}”.\n\nThe folder may not be writable, or the file is open in "
+            "another program.\n\nDetails: {error}", name=Path(dest).name, error=error)
     )

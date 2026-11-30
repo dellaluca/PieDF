@@ -12,6 +12,7 @@ from pyhanko.version import __version__ as pyhanko_version  # solo la versione: 
 
 from piedf import REPO_URL, __version__
 from piedf.external import open_external
+from piedf.i18n import tr
 
 LICENSE_URL = "https://www.gnu.org/licenses/agpl-3.0.html"
 ASSETS = Path(__file__).parent / "assets"
@@ -42,7 +43,7 @@ def components() -> list[tuple[str, str]]:
 class AboutDialog(QDialog):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Informazioni su PieDF")
+        self.setWindowTitle(tr("About PieDF"))
         self.setModal(True)
         self.setMinimumWidth(460)
         icon = QIcon(str(ASSETS / "piedf.ico"))
@@ -54,19 +55,20 @@ class AboutDialog(QDialog):
         logo.setPixmap(icon.pixmap(biggest).scaled(
             64, 64, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
         head.addWidget(logo, 0, Qt.AlignmentFlag.AlignTop)
-        title = QLabel(f"<h2>PieDF {__version__}</h2>Lettore PDF portatile per Windows, con firma visiva.")
+        title = QLabel(tr("<h2>PieDF {version}</h2>Portable PDF reader for Windows, with visual signatures.",
+            version=__version__))
         title.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         head.addWidget(title, 1)
 
         comps = "".join(f"<li>{name}: {lic}</li>" for name, lic in components())
         src = source_url()
         self.text = QLabel(
-            "<p>PieDF è software libero, rilasciato con la licenza "
-            "GNU Affero General Public License v3.0. Puoi usarlo, studiarlo, modificarlo e "
-            "ridistribuirlo alle condizioni della licenza. PieDF è fornito senza alcuna garanzia.</p>"
-            f'<p>Codice sorgente di questa versione:<br><a href="{src}">{src}</a></p>'
-            f'<p>Licenza completa:<br><a href="{LICENSE_URL}">{LICENSE_URL}</a></p>'
-            f"<p>Componenti usati:</p><ul>{comps}</ul>"
+            tr("<p>PieDF is free software, released under the GNU Affero General Public License "
+                "v3.0. You may use, study, modify and redistribute it under the terms of the "
+                "license. PieDF comes with no warranty.</p><p>Source code of this version:<br><a "
+                'href="{src}">{src}</a></p><p>Full license:<br><a '
+                'href="{license}">{license}</a></p><p>Components used:</p><ul>{components}</ul>',
+                src=src, license=LICENSE_URL, components=comps)
         )
         self.text.setWordWrap(True)
         self.text.setTextFormat(Qt.TextFormat.RichText)
@@ -75,12 +77,12 @@ class AboutDialog(QDialog):
         self.text.setOpenExternalLinks(False)
         self.text.linkActivated.connect(lambda uri: open_external(uri, self))
 
-        self.show_license = QPushButton("Mostra la licenza")
+        self.show_license = QPushButton(tr("Show License"))
         path = license_file()
         self.show_license.setEnabled(path is not None)
         if path is not None:
             self.show_license.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))))
-        close = QPushButton("Chiudi")
+        close = QPushButton(tr("Close"))
         close.setDefault(True)
         close.clicked.connect(self.accept)
         buttons = QHBoxLayout()

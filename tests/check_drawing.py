@@ -17,6 +17,9 @@ from multiprocessing import shared_memory
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+# The checks look for the Italian interface texts (#65): fixed language, inherited by the
+# child processes and by the exe.
+os.environ.setdefault("PIEDF_LANG", "it")
 
 HIDPI = "--hidpi" in sys.argv
 ARGS = [a for a in sys.argv[1:] if a != "--hidpi"]

@@ -53,7 +53,7 @@ class Positions:
         try:
             data = json.loads(self._file.read_text(encoding="utf-8"))
             if not isinstance(data, dict):
-                raise ValueError("formato non valido")
+                raise ValueError("invalid format")
         except FileNotFoundError:
             return
         except (OSError, ValueError):

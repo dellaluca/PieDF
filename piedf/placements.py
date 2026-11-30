@@ -11,6 +11,7 @@ from pathlib import Path
 from PySide6.QtCore import QBuffer, QObject, QPointF, QRectF, Signal
 from PySide6.QtGui import QImage, QUndoCommand, QUndoStack
 
+from piedf.i18n import tr
 from piedf.signatures import Kind
 
 DEFAULT_WIDTH = {Kind.SIGNATURE: 150.0, Kind.INITIALS: 50.0}  # punti
@@ -138,7 +139,7 @@ class Placements(QObject):
 
 class _AddCommand(QUndoCommand):
     def __init__(self, model: Placements, placement: Placement) -> None:
-        super().__init__("posizionamento firma")
+        super().__init__(tr("place signature"))
         self._model, self._placement = model, placement
         self._index = len(model.items)
 
@@ -151,7 +152,7 @@ class _AddCommand(QUndoCommand):
 
 class _RemoveCommand(QUndoCommand):
     def __init__(self, model: Placements, placement: Placement) -> None:
-        super().__init__("eliminazione firma")
+        super().__init__(tr("delete signature"))
         self._model, self._placement = model, placement
         self._index = model.items.index(placement)
 

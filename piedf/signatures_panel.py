@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from piedf import sealing
+from piedf.i18n import tr
 
 STATE_COLOR = {
     sealing.INTACT: "#1e8e3e",
@@ -22,8 +23,8 @@ STATE_COLOR = {
     sealing.MODIFIED: "#e37400",
     sealing.INVALID: "#d93025",
 }
-SAVE_TEXT = "Salva la versione firmata…"
-DETAILS_TEXT = "Dettagli del certificato…"
+SAVE_TEXT = tr("Save the Signed Version…")
+DETAILS_TEXT = tr("Certificate Details…")
 CARD_STYLE = ("#signature_card { background: palette(base); border: 1px solid palette(mid); border-radius: 4px; }"
               "#signature_card:hover { border-color: palette(highlight); }")
 
@@ -68,7 +69,7 @@ class SignatureCard(QFrame):
         self.visible_field = info.page >= 0
         tip = "\n".join(self.lines)
         if self.visible_field:
-            tip += f"\n\nClic per andare al campo della firma (pagina {info.page + 1})"
+            tip += tr("\n\nClick to go to the signature field (page {page})", page=info.page + 1)
             self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setToolTip(tip)
 
@@ -176,7 +177,7 @@ class CertificateDetailsDialog(QDialog):
 
     def __init__(self, info: sealing.SignatureInfo, parent=None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Dettagli del certificato")
+        self.setWindowTitle(tr("Certificate Details"))
         form = QFormLayout()
         self.values: dict[str, str] = {}
         for label, value in info.details:
@@ -186,9 +187,9 @@ class CertificateDetailsDialog(QDialog):
             form.addRow(f"{label}:", text)
             self.values[label] = value
         if not info.details:
-            form.addRow(QLabel("Il certificato di questa firma non si legge."))
+            form.addRow(QLabel(tr("The certificate of this signature cannot be read.")))
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-        buttons.button(QDialogButtonBox.StandardButton.Close).setText("Chiudi")
+        buttons.button(QDialogButtonBox.StandardButton.Close).setText(tr("Close"))
         buttons.rejected.connect(self.reject)
         layout = QVBoxLayout(self)
         layout.addLayout(form)

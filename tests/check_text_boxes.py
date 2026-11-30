@@ -4,6 +4,7 @@
     set QT_QPA_PLATFORM=offscreen
     python tests/check_text_boxes.py
 """
+import os
 import queue
 import shutil
 import sys
@@ -12,6 +13,9 @@ from multiprocessing import shared_memory
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+# The checks look for the Italian interface texts (#65): fixed language, inherited by the
+# child processes and by the exe.
+os.environ.setdefault("PIEDF_LANG", "it")
 
 S = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).parent / "out"
 PDFS = S / "pdfs"
