@@ -1,10 +1,10 @@
-# Release: a ogni tag v* (es. v0.1.0) costruisce l'exe su Windows, lo prova
-# e pubblica una GitHub Release con le note e il codice sorgente. Lo zip compilato
-# NON è pubblico (si vende a parte): finisce in una release in bozza "<tag>-zip",
-# visibile solo ai collaboratori.
+# Release: on every v* tag (e.g. v0.1.0) builds the exe on Windows, tests it and
+# publishes a GitHub Release with the notes and the source code. The built zip
+# is not attached to the public release: it goes to a draft release "<tag>-zip",
+# visible only to the repository's collaborators.
 #
-# Il tag deve corrispondere a __version__ in piedf/__init__.py:
-#   1. aggiorna __version__ con una PR e uniscila;
+# The tag must match __version__ in piedf/__init__.py:
+#   1. update __version__ with a PR and merge it;
 #   2. git tag v0.1.0 && git push origin v0.1.0
 name: "Release"
 
@@ -38,31 +38,33 @@ jobs:
           python-version: "3.12"
           cache: pip
 
-      - name: Il tag corrisponde alla versione
+      - name: Tag matches the version
         run: |
-          versione=$(python -c "import piedf; print(piedf.__version__)")
-          if [ "$TAG" != "v$versione" ]; then
-            echo "::error::Il tag $TAG non corrisponde a __version__ = $versione in piedf/__init__.py"
+          version=$(python -c "import piedf; print(piedf.__version__)")
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::Tag $TAG doesn't match __version__ = $version in piedf/__init__.py"
             exit 1
           fi
 
-      - name: Dipendenze
+      - name: Dependencies
         run: pip install -r requirements.txt -r requirements-build.txt
 
-      - name: Costruisci l'exe
+      - name: Build the exe
         run: python tools/build_exe.py
 
-      - name: Controlla l'exe
+      - name: Check the exe
         run: |
           python tests/make_test_pdfs.py
           timeout 300 python -u tests/check_exe.py
 
-      - name: Pubblica la release
+      - name: Publish the release
         run: |
-          note="PieDF $TAG: codice sorgente di questa versione (Source code, qui sotto). Per compilarlo da te: [docs/sviluppo.md](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/sviluppo.md). Funzioni e istruzioni: [README](https://github.com/$GITHUB_REPOSITORY#readme)."
-          gh release create "$TAG" --title "PieDF $TAG" --notes "$note" --generate-notes
-          # Lo zip compilato va in una release in BOZZA, che vedono solo i collaboratori del repo
-          # (gli artifact delle run di un repo pubblico li scarica chiunque): si prende da lì per
-          # la vendita. Una bozza non crea il tag "<tag>-zip" finché non viene pubblicata: non pubblicarla.
+          notes="PieDF $TAG: source code of this version (Source code, below). To build it yourself: [docs/development.md](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/development.md). Features and instructions: [README](https://github.com/$GITHUB_REPOSITORY#readme)."
+          gh release create "$TAG" --title "PieDF $TAG" --notes "$notes" --generate-notes
+          # The built zip goes to a DRAFT release, which only the repository's collaborators
+          # can see (anyone can download the run artifacts of a public repository). A draft
+          # doesn't create the "<tag>-zip" tag until it is published: don't publish it.
           zip=$(ls dist/PieDF-*-win64.zip)
-          gh release create "$TAG-zip" "$zip" --draft --target "$GITHUB_SHA"             --title "PieDF $TAG — zip per la vendita (bozza privata, non pubblicare)"             --notes "Zip compilato e provato dal workflow Release per $TAG. Solo per i collaboratori: non pubblicare questa bozza."
+          gh release create "$TAG-zip" "$zip" --draft --target "$GITHUB_SHA" \
+            --title "PieDF $TAG — built zip (private draft, don't publish)" \
+            --notes "Zip built and tested by the Release workflow for $TAG. Collaborators only: don't publish this draft."

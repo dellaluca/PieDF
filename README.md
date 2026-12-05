@@ -44,7 +44,7 @@ Your signatures and settings are in the `PieDF\data` folder: copy the PieDF fold
 PieDF is free software and will stay so: all the code is here, under the [AGPL-3.0](LICENSE) license.
 
 - **Ready-to-use build** (paid, coming soon): the zip with `PieDF.exe` already built and tested on Windows, to unzip and run. Buying it is also the easiest way to support the project.
-- **Free source** (free of charge): you can build PieDF yourself with Python 3.12 by following [docs/sviluppo.md](docs/sviluppo.md#costruire-lexe); the result is the same. The code of every version is in the [Releases](https://github.com/dellaluca/PieDF/releases).
+- **Free source** (free of charge): you can build PieDF yourself with Python 3.12 by following [docs/development.md](docs/development.md#building-the-exe); the result is the same. The code of every version is in the [Releases](https://github.com/dellaluca/PieDF/releases).
 
 ## Shortcuts
 
@@ -79,6 +79,6 @@ The personal seal of "Save and Lock" and "Sign Digitally" is created on your PC 
 
 PieDF is free software: you can use, study, modify and redistribute it under the [GNU Affero General Public License v3.0](LICENSE). It uses [PyMuPDF](https://pymupdf.readthedocs.io/) (AGPL-3.0) and [Qt for Python](https://doc.qt.io/qtforpython-6/) (LGPL-3.0).
 
-Want to contribute or build PieDF yourself? See [docs/sviluppo.md](docs/sviluppo.md) and the [issues](https://github.com/dellaluca/PieDF/issues).
+Want to contribute or build PieDF yourself? See [docs/development.md](docs/development.md) and the [issues](https://github.com/dellaluca/PieDF/issues).
 
-To translate PieDF into another language, add a dictionary to `piedf/locales` (see [docs/sviluppo.md](docs/sviluppo.md#traduzioni)).
+To translate PieDF into another language, add a dictionary to `piedf/locales` (see [docs/development.md](docs/development.md#translations)).
