@@ -1,7 +1,7 @@
 PySide6-Essentials==6.12.0
 PyMuPDF==2.0
-# Sigillo digitale (#70). Versioni fissate anche per le dipendenze che finiscono nell'exe;
-# aiohttp, lxml e oscrypto li vuole pyHanko ma l'exe li esclude (piedf.spec).
+# Digital seal (#70). Versions pinned also for the dependencies that end up in the exe;
+# pyHanko wants aiohttp, lxml and oscrypto but the exe excludes them (piedf.spec).
 pyHanko==0.38.0
 pyhanko-certvalidator==0.33.0
 cryptography==50.0.2

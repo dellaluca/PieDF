@@ -88,7 +88,7 @@ def main():
     if sys.platform == "win32":
         check("font calligrafici di Windows disponibili", len(fonts) >= 3, str(fonts))
     else:
-        # Fuori da Windows (esecutore su Linux) i font di sistema non ci sono: si usa il font di base.
+        # Fuori da Windows (Linux) i font di sistema non ci sono: si usa il font di base.
         print("SKIP font calligrafici di Windows (non Windows)", flush=True)
         fonts = fonts or [QFont().family()]
     dialog = SignatureDialog(store, Kind.INITIALS)

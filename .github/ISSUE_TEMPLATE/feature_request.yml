@@ -1,0 +1,16 @@
+name: Feature request
+description: An idea or an improvement for PieDF.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you need
+      description: What you'd like to do with PieDF, from the user's point of view.
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Examples, how other tools do it, anything else. Optional.
