@@ -85,14 +85,18 @@ def setup_token(lib: str, util: str, base: Path) -> None:
     from pkcs11 import Attribute, CertificateType, ObjectClass
     from pkcs11.util.rsa import decode_rsa_private_key
 
+    base = base.resolve()
     tokens = base / "tokens"
     shutil.rmtree(base, ignore_errors=True)
     tokens.mkdir(parents=True)
     conf = base / "softhsm2.conf"
-    conf.write_text(f"directories.tokendir = {tokens.as_posix()}\nobjectstore.backend = file\nlog.level = ERROR\n")
+    # Native path with a final separator: SoftHSM for Windows joins the token folder name to it.
+    conf.write_text(f"directories.tokendir = {tokens}{os.sep}\nobjectstore.backend = file\nlog.level = ERROR\n")
     os.environ["SOFTHSM2_CONF"] = str(conf)  # inherited by the "spawn" processes
-    subprocess.run([util, "--init-token", "--free", "--label", LABEL, "--so-pin", SO_PIN, "--pin", PIN],
-                   check=True, capture_output=True)
+    done = subprocess.run([util, "--init-token", "--free", "--label", LABEL, "--so-pin", SO_PIN, "--pin", PIN],
+                          capture_output=True, text=True)
+    if done.returncode:
+        raise RuntimeError(f"softhsm2-util failed ({done.returncode}): {done.stdout} {done.stderr}\nconf: {conf.read_text()}")
 
     qualified_ca = make_ca("Test Qualified Trust Service")
     cie_ca = make_ca("Ministero dell'Interno")
