@@ -412,56 +412,63 @@ def seal(src: str, password: str | None, dest: str, folder: Path, tsa_url: str |
     _stub_aiohttp()
     from pyhanko.sign import fields, signers
 
-    signer = _signer(folder, name, cert_id)
-    try:
-        doc = pymupdf.open(src)
-    except Exception as e:
-        raise SealError(tr("Unable to read the document again.\n\nDetails: {error}", error=e)) from e
-    try:
-        if doc.needs_pass and not doc.authenticate(password or ""):
-            raise SealError(tr("Invalid document password."))
-        if _signed(doc):
-            raise AlreadySigned()
-        doc.bake()  # annotazioni e campi diventano contenuto della pagina; l'AcroForm sparisce
-        _indirect_encrypt(doc)
-        data = doc.tobytes(garbage=3, deflate=True, encryption=pymupdf.PDF_ENCRYPT_KEEP)
-    except SealError:
-        raise
-    except Exception as e:
-        raise SealError(tr("Error while flattening the document.\n\nDetails: {error}", error=e)) from e
-    finally:
-        doc.close()
-
-    writer = _writer(data, password)
-    meta = signers.PdfSignatureMetadata(
-        field_name=FIELD_NAME, certify=True, docmdp_permissions=fields.MDPPerm.NO_CHANGES,
-        subfilter=fields.SigSeedSubFilter.PADES, md_algorithm="sha256",
-    )
-    stamper = _timestamper(tsa_url) if tsa_url else None
-    tmp = dest + TMP_SUFFIX
+    signer, session = _signer(folder, name, cert_id)
     try:
         try:
-            with open(tmp, "wb") as out:
-                signers.PdfSigner(meta, signer, timestamper=stamper).sign_pdf(writer, output=out)
+            doc = pymupdf.open(src)
         except Exception as e:
-            raise _sign_error(e, stamper, dest) from e
+            raise SealError(tr("Unable to read the document again.\n\nDetails: {error}", error=e)) from e
         try:
-            os.replace(tmp, dest)
-        except OSError as e:
-            raise SealError(_write_message(dest, e)) from e
+            if doc.needs_pass and not doc.authenticate(password or ""):
+                raise SealError(tr("Invalid document password."))
+            if _signed(doc):
+                raise AlreadySigned()
+            doc.bake()  # annotazioni e campi diventano contenuto della pagina; l'AcroForm sparisce
+            _indirect_encrypt(doc)
+            data = doc.tobytes(garbage=3, deflate=True, encryption=pymupdf.PDF_ENCRYPT_KEEP)
+        except SealError:
+            raise
+        except Exception as e:
+            raise SealError(tr("Error while flattening the document.\n\nDetails: {error}", error=e)) from e
+        finally:
+            doc.close()
+
+        writer = _writer(data, password)
+        meta = signers.PdfSignatureMetadata(
+            field_name=FIELD_NAME, certify=True, docmdp_permissions=fields.MDPPerm.NO_CHANGES,
+            subfilter=fields.SigSeedSubFilter.PADES, md_algorithm="sha256",
+        )
+        stamper = _timestamper(tsa_url) if tsa_url else None
+        tmp = dest + TMP_SUFFIX
+        try:
+            try:
+                with open(tmp, "wb") as out:
+                    signers.PdfSigner(meta, signer, timestamper=stamper).sign_pdf(writer, output=out)
+            except Exception as e:
+                raise _sign_error(e, stamper, dest) from e
+            try:
+                os.replace(tmp, dest)
+            except OSError as e:
+                raise SealError(_write_message(dest, e)) from e
+        finally:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
     finally:
-        try:
-            os.remove(tmp)
-        except OSError:
-            pass
+        _close_card(session)
 
 
-def _signer(folder: Path, name: str | None, cert_id: str | None):
-    """`SimpleSigner` di pyHanko con il sigillo personale (creato prima se `name`) oppure con il
-    certificato importato `cert_id` (#75) e la sua catena."""
+def _signer(folder: Path, name: str | None, cert_id):
+    """(signer di pyHanko, sessione PKCS#11 da chiudere o None). `SimpleSigner` con il sigillo
+    personale (creato prima se `name`) oppure con il certificato importato `cert_id` (#75) e la
+    sua catena; con `cert_id` = `smartcard.CardChoice` (#76) il `PKCS11Signer` della carta."""
     from pyhanko.sign import signers
     from pyhanko_certvalidator.registry import SimpleCertificateStore
 
+    from piedf import smartcard
+    if isinstance(cert_id, smartcard.CardChoice):
+        return smartcard.signer(cert_id)
     if name is not None:
         create_identity(folder, name)
     if cert_id is None:
@@ -472,7 +479,13 @@ def _signer(folder: Path, name: str | None, cert_id: str | None):
         cert, key, chain = certificates.load_signer(folder, cert_id)
     return signers.SimpleSigner(
         signing_cert=cert, signing_key=key, cert_registry=SimpleCertificateStore.from_certs([cert, *chain]),
-    )
+    ), None
+
+
+def _close_card(session) -> None:
+    if session is not None:
+        from piedf import smartcard
+        smartcard.close_quietly(session)
 
 
 def _indirect_encrypt(doc) -> None:
@@ -507,6 +520,11 @@ def _sign_error(e: Exception, stamper, dest: str) -> SealError:
         return TimestampFailed(stamper.failed)
     if isinstance(e, SealError):
         return e
+    if "pkcs11" in sys.modules:  # smart card (#76): wrong PIN, card removed…
+        from piedf import smartcard
+        card = smartcard._card_error(e)
+        if card is not None:
+            return card
     if isinstance(e, OSError):
         return SealError(_write_message(dest, e))
     return SealError(tr("Error while signing the document.\n\nDetails: {error}", error=e))
@@ -552,89 +570,92 @@ def sign(src: str, password: str | None, dest: str, folder: Path, tsa_url: str |
     _stub_aiohttp()
     from pyhanko.sign import fields as sig_fields, signers
 
-    signer = _signer(folder, name, cert_id)
+    signer, session = _signer(folder, name, cert_id)
     try:
-        with open(src, "rb") as f:
-            original = f.read()
-        doc = pymupdf.open(stream=original, filetype="pdf")
-    except Exception as e:
-        raise SealError(tr("Unable to read the document again.\n\nDetails: {error}", error=e)) from e
-    try:
-        if doc.needs_pass and not doc.authenticate(password or ""):
-            raise SealError(tr("Invalid document password."))
-        if docmdp_level(doc) == 1:
-            raise SealError(LOCKED_DOCUMENT)
-        signed = _signed(doc)
-        names = {w.field_name for page in doc for w in page.widgets()}
-        box = _field_box(doc[appearance.page], appearance.rect) if appearance is not None else None
-        if not signed:
-            for page, xref, value in fields:
-                _set_field(doc, page, xref, value)
-            _merge_widgets(doc)
-            _indirect_encrypt(doc)
-            data = doc.tobytes(garbage=3, deflate=True, encryption=pymupdf.PDF_ENCRYPT_KEEP)
-    except SealError:
-        raise
-    except Exception as e:
-        raise SealError(tr("Error while preparing the document.\n\nDetails: {error}", error=e)) from e
-    finally:
-        doc.close()
-
-    if signed:
-        certify = False  # la certificazione è solo la prima firma
-        data = original
-        if fields:
-            data = _incremental(data, password, lambda d: [_set_field(d, *item) for item in fields])
-        if os.environ.get(TEST_FORBIDDEN_ENV):
-            data = _incremental(data, password, lambda d: d[0].insert_text((36, 36), "forbidden change"))
-        before = _verify_data(original, password, None, [])[1] or []
-
-    field = SIGN_FIELD
-    number = 1
-    while field in names:
-        number += 1
-        field = f"{SIGN_FIELD}{number}"
-    writer = _writer(data, password)
-    meta = signers.PdfSignatureMetadata(
-        field_name=field, certify=certify, docmdp_permissions=sig_fields.MDPPerm.FILL_FORMS,
-        subfilter=sig_fields.SigSeedSubFilter.PADES, md_algorithm="sha256",
-    )
-    stamper = _timestamper(tsa_url) if tsa_url else None
-    tmp = dest + TMP_SUFFIX
-    mini = None
-    try:
-        if box is None:
-            spec, style = sig_fields.SigFieldSpec(field), None
-        else:
-            page_box, shape = box
-            spec = sig_fields.SigFieldSpec(field, on_page=appearance.page, box=page_box)
-            style, mini = _appearance_style(shape, appearance)
         try:
-            out = io.BytesIO()
-            signers.PdfSigner(meta, signer, timestamper=stamper, stamp_style=style,
-                              new_field_spec=spec).sign_pdf(writer, output=out)
+            with open(src, "rb") as f:
+                original = f.read()
+            doc = pymupdf.open(stream=original, filetype="pdf")
         except Exception as e:
-            raise _sign_error(e, stamper, dest) from e
-        result = out.getvalue()
-        if signed:
-            after = _verify_data(result, password, None, [])[1] or []
-            ok = (INTACT, ALLOWED)
-            for old, new in zip(before, after):
-                if old.state in ok and new.state not in ok:
-                    raise SealError(BREAKS_SIGNATURES)
+            raise SealError(tr("Unable to read the document again.\n\nDetails: {error}", error=e)) from e
         try:
-            with open(tmp, "wb") as f:
-                f.write(result)
-            os.replace(tmp, dest)
-        except OSError as e:
-            raise SealError(_write_message(dest, e)) from e
+            if doc.needs_pass and not doc.authenticate(password or ""):
+                raise SealError(tr("Invalid document password."))
+            if docmdp_level(doc) == 1:
+                raise SealError(LOCKED_DOCUMENT)
+            signed = _signed(doc)
+            names = {w.field_name for page in doc for w in page.widgets()}
+            box = _field_box(doc[appearance.page], appearance.rect) if appearance is not None else None
+            if not signed:
+                for page, xref, value in fields:
+                    _set_field(doc, page, xref, value)
+                _merge_widgets(doc)
+                _indirect_encrypt(doc)
+                data = doc.tobytes(garbage=3, deflate=True, encryption=pymupdf.PDF_ENCRYPT_KEEP)
+        except SealError:
+            raise
+        except Exception as e:
+            raise SealError(tr("Error while preparing the document.\n\nDetails: {error}", error=e)) from e
+        finally:
+            doc.close()
+
+        if signed:
+            certify = False  # la certificazione è solo la prima firma
+            data = original
+            if fields:
+                data = _incremental(data, password, lambda d: [_set_field(d, *item) for item in fields])
+            if os.environ.get(TEST_FORBIDDEN_ENV):
+                data = _incremental(data, password, lambda d: d[0].insert_text((36, 36), "forbidden change"))
+            before = _verify_data(original, password, None, [])[1] or []
+
+        field = SIGN_FIELD
+        number = 1
+        while field in names:
+            number += 1
+            field = f"{SIGN_FIELD}{number}"
+        writer = _writer(data, password)
+        meta = signers.PdfSignatureMetadata(
+            field_name=field, certify=certify, docmdp_permissions=sig_fields.MDPPerm.FILL_FORMS,
+            subfilter=sig_fields.SigSeedSubFilter.PADES, md_algorithm="sha256",
+        )
+        stamper = _timestamper(tsa_url) if tsa_url else None
+        tmp = dest + TMP_SUFFIX
+        mini = None
+        try:
+            if box is None:
+                spec, style = sig_fields.SigFieldSpec(field), None
+            else:
+                page_box, shape = box
+                spec = sig_fields.SigFieldSpec(field, on_page=appearance.page, box=page_box)
+                style, mini = _appearance_style(shape, appearance)
+            try:
+                out = io.BytesIO()
+                signers.PdfSigner(meta, signer, timestamper=stamper, stamp_style=style,
+                                  new_field_spec=spec).sign_pdf(writer, output=out)
+            except Exception as e:
+                raise _sign_error(e, stamper, dest) from e
+            result = out.getvalue()
+            if signed:
+                after = _verify_data(result, password, None, [])[1] or []
+                ok = (INTACT, ALLOWED)
+                for old, new in zip(before, after):
+                    if old.state in ok and new.state not in ok:
+                        raise SealError(BREAKS_SIGNATURES)
+            try:
+                with open(tmp, "wb") as f:
+                    f.write(result)
+                os.replace(tmp, dest)
+            except OSError as e:
+                raise SealError(_write_message(dest, e)) from e
+        finally:
+            for path in (tmp, mini):
+                if path:
+                    try:
+                        os.remove(path)
+                    except OSError:
+                        pass
     finally:
-        for path in (tmp, mini):
-            if path:
-                try:
-                    os.remove(path)
-                except OSError:
-                    pass
+        _close_card(session)
 
 
 def _set_field(doc, page: int, xref: int, value: str) -> None:
@@ -1198,9 +1219,14 @@ def cli(args: list[str]) -> int:
         return 1
 
 
+def _card_errors():
+    from piedf.smartcard import CardError
+    return CardError
+
+
 def run(src, password, dest, folder, tsa_url, name, cert_id, results) -> None:
     """Processo del sigillo: ("done",) oppure ("error", tipo, messaggio) con tipo
-    "signed" / "foreign" / "timestamp" / "error"."""
+    "signed" / "foreign" / "timestamp" / "pin" (smart card, #76) / "error"."""
     try:
         seal(src, password, dest, Path(folder), tsa_url, name, cert_id)
         results.put(("done",))
@@ -1210,6 +1236,8 @@ def run(src, password, dest, folder, tsa_url, name, cert_id, results) -> None:
         results.put(("error", "foreign", str(e)))
     except TimestampFailed as e:
         results.put(("error", "timestamp", str(e)))
+    except _card_errors() as e:
+        results.put(("error", e.kind, str(e)))
     except SealError as e:
         results.put(("error", "error", str(e)))
     except Exception as e:
@@ -1225,6 +1253,8 @@ def sign_run(src, password, dest, folder, tsa_url, name, cert_id, fields, appear
         results.put(("error", "foreign", str(e)))
     except TimestampFailed as e:
         results.put(("error", "timestamp", str(e)))
+    except _card_errors() as e:
+        results.put(("error", e.kind, str(e)))
     except SealError as e:
         results.put(("error", "error", str(e)))
     except Exception as e:

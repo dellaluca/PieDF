@@ -380,7 +380,8 @@ def main():
     chosen_personal = work / "scelto_personale.pdf"
     lock(chosen_personal, choose=personal_fp)
     check("4. tendina «Firma con: …» visibile con i due certificati, sul predefinito",
-          lock_shown and lock_shown[0] == (["Mario Rossi (sigillo personale)", "Anna Firmataria (CA di prova)"], real_fp, True),
+          lock_shown and lock_shown[0] == (["Mario Rossi (sigillo personale)", "Anna Firmataria (CA di prova)",
+                                            "Smart card o token USB…"], real_fp, True),
           str(lock_shown))
     if chosen_personal.exists():
         sig, cert = signer(chosen_personal)
@@ -421,13 +422,14 @@ def main():
           rows(dlg)[1][0] == "Anna Firmataria – non utilizzabile su questo PC", str(rows(dlg)))
     (folder / (real_fp + ".key")).write_bytes(real_key)
 
-    # Un solo certificato: niente tendina.
+    # Un solo certificato: la tendina offre solo il sigillo personale e la smart card (#76).
     lock_shown.clear()
     w.open_file(str(src))
     pump(0.3)
     paths.data_dir = lambda: data2
     lock(work / "uno_solo.pdf")
-    check("4. con un solo certificato niente tendina", lock_shown and lock_shown[0][2] is False, str(lock_shown))
+    check("4. con un solo certificato: sigillo personale e smart card",
+          lock_shown and lock_shown[0][0] == ["Sigillo personale", "Smart card o token USB…"], str(lock_shown))
     paths.data_dir = lambda: data
 
     # --- 5. Predefinito ed Elimina ---

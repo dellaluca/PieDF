@@ -260,10 +260,10 @@ def main():
     probe = (
         "import sys; import piedf.app;"
         "print([n for n in sys.modules if n.split('.')[0] in ('cryptography', 'asn1crypto', 'pyhanko_certvalidator',"
-        " 'aiohttp') or (n.startswith('pyhanko.') and n != 'pyhanko.version')])"
+        " 'aiohttp', 'pkcs11') or (n.startswith('pyhanko.') and n != 'pyhanko.version')])"
     )
     out = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, cwd=ROOT).stdout.strip().splitlines()
-    check("0. all'avvio la GUI non importa pyHanko né cryptography", out[-1:] == ["[]"], str(out[-1:]))
+    check("0. all'avvio la GUI non importa pyHanko, cryptography né python-pkcs11", out[-1:] == ["[]"], str(out[-1:]))
     check("0. menu File: «Salva e blocca…» subito dopo «Salva con nome…»",
           [a.text() for a in w.menuBar().actions()[0].menu().actions()].index("Salva e &blocca…")
           == [a.text() for a in w.menuBar().actions()[0].menu().actions()].index("Salva &con nome…") + 1)

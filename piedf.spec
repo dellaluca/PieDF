@@ -62,6 +62,9 @@ def keep(dest: str) -> bool:
 # Traduzioni dell'interfaccia (#65): un dizionario JSON per lingua, letto da piedf/i18n.py.
 DATAS = [(str(ROOT / "piedf" / "assets"), "piedf/assets"), (str(ROOT / "piedf" / "locales"), "piedf/locales"),
          (str(ROOT / "LICENSE"), ".")]
+# Smart card (#76): the About window reads the python-pkcs11 version from its metadata.
+from PyInstaller.utils.hooks import copy_metadata
+DATAS += copy_metadata("python-pkcs11")
 HIDDEN = []
 if sys.platform == "win32":
     # pyHanko firma con l'ora locale (tzlocal → zoneinfo): su Windows i fusi orari vengono dal

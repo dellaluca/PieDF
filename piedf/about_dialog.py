@@ -30,12 +30,22 @@ def license_file() -> Path | None:
     return path if path.is_file() else None
 
 
+def _pkcs11_version() -> str:
+    """python-pkcs11 version (#76) from its metadata: the module, with its native part, isn't loaded."""
+    from importlib.metadata import PackageNotFoundError, version
+    try:
+        return version("python-pkcs11")
+    except PackageNotFoundError:
+        return ""
+
+
 def components() -> list[tuple[str, str]]:
     """Componenti usati con la loro licenza (le versioni si leggono a runtime)."""
     return [
         (f"PyMuPDF {pymupdf.VersionBind} / MuPDF {pymupdf.VersionFitz}", "AGPL-3.0, Artifex"),
         (f"Qt for Python (PySide6) {PySide6.__version__}", "LGPL-3.0"),
         (f"pyHanko {pyhanko_version}", "MIT"),
+        (f"python-pkcs11 {_pkcs11_version()}", "MIT"),
         (f"Python {platform.python_version()}", "PSF License"),
     ]
 

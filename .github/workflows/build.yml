@@ -45,6 +45,22 @@ jobs:
       - name: Dependencies
         run: pip install -r requirements.txt
 
+      # check_smartcard.py (#76) simulates the smart card with SoftHSM 2 (software PKCS#11
+      # token). Fixed version and SHA-256; the check finds it in C:\SoftHSM2.
+      - name: SoftHSM
+        shell: pwsh
+        run: |
+          $msi = "$env:RUNNER_TEMP\SoftHSM2-2.5.0.msi"
+          Invoke-WebRequest -Uri "https://github.com/disig/SoftHSM2-for-Windows/releases/download/v2.5.0/SoftHSM2-2.5.0.msi" -OutFile $msi
+          $hash = (Get-FileHash $msi -Algorithm SHA256).Hash
+          if ($hash -ne "F9215D8F3965327519B09483AC29FF2A90306DA95239859489F69E44185C599C") { throw "SoftHSM: unexpected SHA-256 $hash" }
+          Start-Process msiexec.exe -ArgumentList "/i", $msi, "/qn", "/norestart" -Wait
+          $lib = Get-ChildItem -Path C:\SoftHSM2 -Recurse -Filter softhsm2-x64.dll | Select-Object -First 1
+          $util = Get-ChildItem -Path C:\SoftHSM2 -Recurse -Filter softhsm2-util.exe | Select-Object -First 1
+          if (-not $lib -or -not $util) { throw "SoftHSM not installed in C:\SoftHSM2" }
+          "PIEDF_SOFTHSM_LIB=$($lib.FullName)" >> $env:GITHUB_ENV
+          "PIEDF_SOFTHSM_UTIL=$($util.FullName)" >> $env:GITHUB_ENV
+
       - name: Compile
         run: python -m compileall -q piedf tests
 
