@@ -3,8 +3,9 @@
     set QT_QPA_PLATFORM=offscreen
     python tests/check_i18n.py
 
-Static part: every text passed to `tr` / `ntr` / `N_` in `piedf/` has an Italian translation in
-`piedf/locales/it.json` with the same placeholders, the dictionary has no unused entries, and no
+Static part: the texts passed to `tr` / `ntr` / `N_` in `piedf/` that are translated in
+`piedf/locales/*.json` have the same placeholders (a missing one is only a warning: it stays
+English), the dictionaries have no unused entries, and no
 Italian text is left in the source outside the dictionaries. Runtime part: language choice
 (environment, `settings.ini`, system), English fallback, plurals, and the main window started in
 English and in Italian (one process each: the language is fixed per process), View › Language.
@@ -97,7 +98,11 @@ def static_checks():
                 if placeholders(form) != expected:
                     wrong.append(f"{key!r} → {form!r}: placeholders {sorted(placeholders(form))} ≠ {sorted(expected)}")
         unused = sorted(k for k in data if k != "_language" and k not in keys)
-        check(f"{path.name}: every text translated", not missing, "; ".join(missing[:10]))
+        # A missing text is only a warning: the interface shows the English text (Della, 2026-12-06:
+        # languages don't have to be 100% complete). Wrong placeholders and unused entries stay errors.
+        if missing:
+            print("WARN", f"{path.name}: {len(missing)} texts not translated (shown in English)",
+                  "; ".join(missing[:10]), flush=True)
         check(f"{path.name}: placeholders and plurals", not wrong, "; ".join(wrong[:10]))
         check(f"{path.name}: no unused entries", not unused, "; ".join(map(repr, unused[:10])))
 
