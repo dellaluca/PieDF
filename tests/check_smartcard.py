@@ -93,8 +93,12 @@ def setup_token(lib: str, util: str, base: Path) -> None:
     # Native path with a final separator: SoftHSM for Windows joins the token folder name to it.
     conf.write_text(f"directories.tokendir = {tokens}{os.sep}\nobjectstore.backend = file\nlog.level = ERROR\n")
     os.environ["SOFTHSM2_CONF"] = str(conf)  # inherited by the "spawn" processes
-    done = subprocess.run([util, "--init-token", "--free", "--label", LABEL, "--so-pin", SO_PIN, "--pin", PIN],
-                          capture_output=True, text=True)
+    # softhsm2-util for Windows is 32-bit: it needs the 32-bit library next to the x64 one
+    # (same token files).
+    module = Path(lib).with_name("softhsm2.dll")
+    module = str(module) if sys.platform == "win32" and module.is_file() else lib
+    done = subprocess.run([util, "--module", module, "--init-token", "--free", "--label", LABEL,
+                           "--so-pin", SO_PIN, "--pin", PIN], capture_output=True, text=True)
     if done.returncode:
         raise RuntimeError(f"softhsm2-util failed ({done.returncode}): {done.stdout} {done.stderr}\nconf: {conf.read_text()}")
 
