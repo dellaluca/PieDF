@@ -60,7 +60,10 @@ PieDF is free software and will stay so: all the code is here, under the [AGPL-3
 | Ctrl+PgUp / Ctrl+PgDn | Previous / next page |
 | Alt+← / Alt+→ | Back / Forward after following a link |
 | F4 | Side panel |
-| Ctrl+T / Ctrl+D | Add text / Draw |
+| Ctrl+T or T / Ctrl+D | Add text / Draw |
+| D | Add today's date |
+| S | Sign: your saved signatures, or a new one |
+| P / Shift+P | Pen / Highlighter |
 | Ctrl+Shift+O | Organize pages |
 | Space + drag, middle button | Move the page |
 

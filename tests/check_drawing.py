@@ -230,6 +230,14 @@ def main():
           w.act_draw.isEnabled() and w.draw_button.isEnabled() and w.act_draw.shortcut().toString() == "Ctrl+D"
           and w.draw_button.defaultAction() is w.act_draw and w.draw_button.menu() is w.draw_menu
           and any(a is w.act_draw for m in w.menuBar().actions() if m.text() == "&Strumenti" for a in m.menu().actions()))
+    check("1. P penna, Maiusc+P evidenziatore come nell'app web",
+          w.draw_actions[PEN].shortcut().toString() == "P" and w.draw_actions[HIGHLIGHTER].shortcut().toString() == "Shift+P")
+    w.activateWindow()  # the single keys are window shortcuts
+    v.setFocus()
+    app.processEvents()
+    QTest.keyClick(v, Qt.Key.Key_P)
+    check("1. P sulla pagina accende la penna", v.draw_tool == PEN)
+    QTest.keyClick(v, Qt.Key.Key_Escape)
     labels = [a.text() for a in w.draw_menu.actions()]
     check("1. menu: Penna, Evidenziatore, Gomma, colori e spessori",
           labels[:3] == ["Penna", "Evidenziatore", "Gomma"]
