@@ -55,6 +55,8 @@ from piedf.external import open_external
 from piedf.forms import FormValues
 from piedf.i18n import ntr, tr
 from piedf.locking import LockDialog, SealCheckJob, SealJob, SignDialog, SignJob, ask_seal_name
+from piedf.smartcard import SMARTCARD, CardChoice
+from piedf.smartcard_dialog import ask_card
 from piedf.page_ops import MAIN, PageRef
 from piedf.page_organizer import PageJob, PageOrganizer, open_with_password, run_with_progress
 from piedf.placements import Placements
@@ -124,6 +126,11 @@ class ThumbnailItem(QLabel):
     def mouseReleaseEvent(self, event) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
             self.clicked.emit()
+
+
+# «Firma con»: sigillo personale non ancora creato e preferenza della smart card (#76).
+PERSONAL = "personal"
+SMARTCARD_KEY = "smartcard/preferred"
 
 
 class MainWindow(QMainWindow):
@@ -1409,7 +1416,7 @@ class MainWindow(QMainWindow):
         dialog = LockDialog(self._settings.value("lock/timestamp", False, type=bool), self, choices, cert_id)
         accepted = dialog.exec() == QDialog.DialogCode.Accepted
         timestamp = dialog.timestamp()
-        cert_id = dialog.certificate() or cert_id
+        cert_id = self._picked(dialog, cert_id, accepted)
         dialog.deleteLater()
         if not accepted:
             return False
@@ -1429,21 +1436,39 @@ class MainWindow(QMainWindow):
         return self._lock_to(os.path.abspath(dest), TSA_URL if timestamp else None, name, cert_id)
 
     def _certificate_choices(self) -> tuple[Path, str | None, list[tuple[str, str]]]:
-        """(cartella del sigillo, certificato predefinito, scelte della tendina «Firma con»). Con
+        """(cartella del sigillo, scelta iniziale, scelte della tendina «Firma con»). Con
         certificati importati (#75) si sceglie con quale firmare; cryptography si carica solo in
-        quel caso, per leggerne i nomi."""
+        quel caso, per leggerne i nomi. L'ultima voce è sempre la smart card (#76), scelta
+        all'inizio se è stata usata l'ultima volta."""
         folder = seal_dir(paths.data_dir())
         cert_id = certificates.resolve(folder, self._settings.value(DEFAULT_KEY, "", type=str))
-        choices = []
         if certificates.imported_fingerprints(folder):
             choices = [(info.label, info.fingerprint) for info in certificates.entries(folder)]
+        else:
+            choices = [(tr("Personal seal"), certificates.personal_fingerprint(folder) or PERSONAL)]
+        choices.append((tr("Smart card or USB token…"), SMARTCARD))
+        if self._settings.value(SMARTCARD_KEY, False, type=bool):
+            cert_id = SMARTCARD
         return folder, cert_id, choices
+
+    def _picked(self, dialog, cert_id, accepted: bool):
+        """Scelta della tendina «Firma con»: impronta, None (sigillo personale) o `SMARTCARD`."""
+        picked = dialog.certificate()
+        if picked is None:
+            return None if cert_id == SMARTCARD else cert_id
+        if accepted:
+            self._settings.setValue(SMARTCARD_KEY, picked == SMARTCARD)
+        return None if picked == PERSONAL else picked
 
     def _signer_ready(self, folder: Path, cert_id: str | None, title: str) -> tuple[bool, str | None, str | None]:
         """(si può firmare, certificato, nome del sigillo da creare). Un certificato importato
         deve avere la chiave decifrabile qui; il sigillo personale si crea al primo uso (nome) e
-        se è «di un altro PC» si chiede se crearne uno nuovo o importarlo."""
+        se è «di un altro PC» si chiede se crearne uno nuovo o importarlo. Smart card (#76):
+        certificato e PIN dal dialog, il certificato diventa una `CardChoice`."""
         name = None
+        if cert_id == SMARTCARD:
+            card = ask_card(self, self._settings, title)
+            return (card is not None), card, None
         if cert_id is not None and cert_id != certificates.personal_fingerprint(folder):
             if certificates.key_state(folder, cert_id) == "foreign":
                 info = next((i for i in certificates.entries(folder) if i.fingerprint == cert_id), None)
@@ -1538,6 +1563,11 @@ class MainWindow(QMainWindow):
             if result == "timestamp":
                 if self._ask(tr("Timestamp"), message, without):
                     retry(None, None, cert_id)
+            elif result == "pin" and isinstance(cert_id, CardChoice):  # PIN sbagliato: si richiede
+                QMessageBox.warning(self, title, message)
+                card = ask_card(self, self._settings, title, f"{cert_id.serial}/{cert_id.cert_id}")
+                if card is not None:
+                    retry(tsa_url, None, card)
             elif result == "foreign":
                 answer = ask_foreign(self)
                 if answer == "new":
@@ -1601,7 +1631,7 @@ class MainWindow(QMainWindow):
                             signed and len(items) > 1, self, choices, cert_id)
         accepted = dialog.exec() == QDialog.DialogCode.Accepted
         timestamp, certify = dialog.timestamp(), dialog.certify()
-        cert_id = dialog.certificate() or cert_id
+        cert_id = self._picked(dialog, cert_id, accepted)
         dialog.deleteLater()
         if not accepted:
             return False

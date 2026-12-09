@@ -29,6 +29,16 @@ Every PR runs them on Windows in the "Build" workflow.
 
 `check_multi_sign.py` ("Sign Digitally", #74) uses two temporary data folders, "Anna" and "Bruno", each with its own personal seal. To test the refusal of a change that isn't allowed it sets the environment variable `PIEDF_TEST_MODIFICA_VIETATA` (`piedf.sealing.TEST_FORBIDDEN_ENV`), which the signing process inherits. How the signatures look in other PDF readers is tested by hand.
 
+`check_smartcard.py` (smart cards and tokens, #76) simulates the card with **SoftHSM 2**, a software PKCS#11 token: on Windows install [SoftHSM2-for-Windows](https://github.com/disig/SoftHSM2-for-Windows) in `C:\SoftHSM2` (the "Build" workflow does it), elsewhere the `softhsm2` package; `PIEDF_SOFTHSM_LIB` and `PIEDF_SOFTHSM_UTIL` override the paths. Without SoftHSM the check is skipped. It creates a fresh token in `tests/out/smartcard/` with a qualified certificate (key with `CKA_ALWAYS_AUTHENTICATE`), one shaped like the CIE's and an expired one. Real cards (CIE, signature tokens) are tested by hand: see "Testing with a real smart card" below.
+
+### Testing with a real smart card
+
+1. Install the card's program (middleware): for the CIE the "CIE ID" software of the Ministry of the Interior, for signature tokens the vendor's driver. Connect the reader and insert the card.
+2. CIE only: pair the card once in CIE ID with the full 8-digit PIN.
+3. In PieDF open a PDF, place a signature, File › Sign Digitally…, choose **Smart card or USB token…** in "Sign with:", pick the certificate and type the PIN.
+4. If the card isn't listed, "Add Library…" lets you choose the PKCS#11 DLL of the middleware (for the CIE `C:\Windows\System32\ciepki.dll`).
+5. Check the result in the Signatures tab and in another PDF reader.
+
 ## Translations
 
 Code and interface texts are in English. Every text shown to the user goes through `tr()` (or `ntr()` for plurals) from `piedf/i18n.py`:

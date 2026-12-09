@@ -45,6 +45,24 @@ jobs:
       - name: Dependencies
         run: pip install -r requirements.txt
 
+      # check_smartcard.py (#76) simulates the smart card with SoftHSM 2 (software PKCS#11
+      # token). Fixed version and SHA-256; the check finds it in C:\SoftHSM2.
+      - name: SoftHSM
+        shell: pwsh
+        run: |
+          $msi = "$env:RUNNER_TEMP\SoftHSM2-2.5.0.msi"
+          Invoke-WebRequest -Uri "https://github.com/disig/SoftHSM2-for-Windows/releases/download/v2.5.0/SoftHSM2-2.5.0.msi" -OutFile $msi
+          $hash = (Get-FileHash $msi -Algorithm SHA256).Hash
+          if ($hash -ne "F9215D8F3965327519B09483AC29FF2A90306DA95239859489F69E44185C599C") { throw "SoftHSM: unexpected SHA-256 $hash" }
+          # Without INSTALLDIR the MSI installs on the largest drive (TARGETDIR = SourceDir).
+          $p = Start-Process msiexec.exe -ArgumentList "/i", $msi, "/qn", "/norestart", "INSTALLDIR=C:\SoftHSM2\", "/l*v", "$env:RUNNER_TEMP\softhsm.log" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\softhsm.log" -Tail 40; throw "SoftHSM: msiexec exit code $($p.ExitCode)" }
+          $lib = "C:\SoftHSM2\lib\softhsm2-x64.dll"
+          $util = "C:\SoftHSM2\bin\softhsm2-util.exe"
+          if (-not (Test-Path $lib) -or -not (Test-Path $util)) { throw "SoftHSM not installed in C:\SoftHSM2" }
+          "PIEDF_SOFTHSM_LIB=$lib" >> $env:GITHUB_ENV
+          "PIEDF_SOFTHSM_UTIL=$util" >> $env:GITHUB_ENV
+
       - name: Compile
         run: python -m compileall -q piedf tests
 
