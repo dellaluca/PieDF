@@ -270,9 +270,11 @@ class MainWindow(QMainWindow):
         )
         self.act_goto = self._action(tr("&Go to Page…"), self._focus_page_box, ["Ctrl+G"])
         self.act_back = self._action(tr("&Back"), self.go_back, ["Alt+Left"])
-        self.act_text = self._action(tr("Add &Text"), self.view.start_text_tool, ["Ctrl+T"])
+        # Single keys as in the web app (T, D, S, P, Shift+P): Qt gives them to a text field that
+        # has the focus (page number, in-place editor), so they work only when nobody is typing.
+        self.act_text = self._action(tr("Add &Text"), self.view.start_text_tool, ["Ctrl+T", "T"])
         self.act_date = self._action(
-            tr("Add &Date"), lambda: self.view.start_text_tool(QDate.currentDate().toString("dd/MM/yyyy"))
+            tr("Add &Date"), lambda: self.view.start_text_tool(QDate.currentDate().toString("dd/MM/yyyy")), ["D"]
         )
         self.act_forward = self._action(tr("F&orward"), self.go_forward, ["Alt+Right"])
         self.act_find = self._action(tr("&Find…"), self.search_bar.open_bar, [QKeySequence.StandardKey.Find])
@@ -289,7 +291,12 @@ class MainWindow(QMainWindow):
             action.setCheckable(True)
             action.triggered.connect(lambda checked, t=tool: self.set_draw_tool(t if checked else None))
             self._draw_group.addAction(action)
+            self.addAction(action)  # the shortcuts work with the menu closed
             self.draw_actions[tool] = action
+        self.draw_actions[PEN].setShortcut(QKeySequence("P"))
+        self.draw_actions[HIGHLIGHTER].setShortcut(QKeySequence("Shift+P"))
+        # S: the Sign menu of the toolbar (saved signatures, new signature or initials).
+        self.act_sign_menu = self._action(tr("&Insert Signature"), self._show_sign_menu, ["S"])
 
         self.act_organize = self._action(tr("&Organize Pages…"), lambda: self.organize_pages(), ["Ctrl+Shift+O"])
         self.act_merge = self._action(tr("&Merge PDFs…"), self.merge_files)
@@ -574,6 +581,10 @@ class MainWindow(QMainWindow):
         self._settings.setValue(f"draw/{key}", value)
         self.view.draw_style[key] = value
         self.set_draw_tool(tool)
+
+    def _show_sign_menu(self) -> None:
+        if self.sign_button.isEnabled() and self.sign_button.isVisible():
+            self.sign_button.showMenu()
 
     def _toggle_draw(self) -> None:
         if self.view.draw_tool is not None:

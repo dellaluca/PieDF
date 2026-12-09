@@ -205,6 +205,22 @@ def main():
     check("1. Testo e Data in toolbar e menu Strumenti, Ctrl+T",
           w.act_text.isEnabled() and w.act_date.isEnabled() and w.act_text.shortcut().toString() == "Ctrl+T"
           and w.act_text.iconText() == "T" and w.act_date.iconText() == "Data")
+    check("1. T e D come nell'app web", [k.toString() for k in w.act_text.shortcuts()] == ["Ctrl+T", "T"]
+          and w.act_date.shortcut().toString() == "D")
+    w.activateWindow()
+    w._page_box.setFocus()
+    app.processEvents()
+    QTest.keyClick(w._page_box, Qt.Key.Key_T)
+    check("1. T mentre si scrive nel numero di pagina: niente modalità Testo", not v.text_tool)
+    w.activateWindow()  # the single keys are window shortcuts
+    v.setFocus()
+    app.processEvents()
+    QTest.keyClick(v, Qt.Key.Key_T)
+    check("1. T sulla pagina: modalità Testo", v.text_tool)
+    QTest.keyClick(v, Qt.Key.Key_Escape)
+    QTest.keyClick(v, Qt.Key.Key_D)
+    check("1. D sulla pagina: modalità Data", v.text_tool)
+    QTest.keyClick(v, Qt.Key.Key_Escape)
     show(0, 300)
     w.act_text.trigger()
     check("1. modalità Testo con suggerimento", v.text_tool and w.statusBar().currentMessage() == TEXT_HINT)
