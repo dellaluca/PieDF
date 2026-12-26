@@ -1,0 +1,46 @@
+# Structure: what each file does
+
+- `piedf/__main__.py` – entry point (`python -m piedf [file.pdf]`; `--piedf-sigilla` only for `check_exe.py`)
+- `piedf/app.py` – creates the `QApplication` and the window, handles arguments
+- `piedf/main_window.py` – main window: menus (also File › Save and Lock / Sign Digitally, Tools › Certificates, Edit › Copy / Select All, View › Side Panel / Rotate View), toolbar (also the Draw button with tools and colours), forms bar (Highlight Fields), seal bar and read-only for locked PDFs, signing mode for PDFs with digital signatures, text box properties bar, search bar (Ctrl+F, F3), password, drag & drop, recent files, confirmation of external links, Back/Forward, Pages menu (temporary file of modified pages)
+- `piedf/viewer.py` – `PdfView`: continuous scrolling, zoom, hand tool (Space / middle button), cache of visible pages, links (cursor, tooltip, click), text selection (I-beam cursor, drag with auto-scroll, double/triple click, highlight, copy), highlight and in-place editor of fields, text boxes (Text/Date mode, selection, side handles, editor), drawing (pen, highlighter, eraser, stroke in progress, selecting and moving strokes), search highlights and `scroll_to_rect`, view rotation (`set_rotation`, `view_y`), read-only (`set_read_only`)
+- `piedf/renderer.py` – GUI side of the render process (Qt signals for pages, side panel thumbnails, links, words, fields and search results; restart if the process dies)
+- `piedf/render_worker.py` – render process (PyMuPDF only): pages (without PieDF annotations), side panel thumbnails (low priority), links, words (in the page space as displayed), field values and text search, discards stale requests; `print_pages` for the printing process, `thumbnails` for the "Organize Pages" thumbnails, `copy_words` for text copy
+- `piedf/document.py` – opening the PDF: password, damaged files, page sizes, outline (`TocEntry`), form fields (`FormField`, `set_field_value`), PieDF annotations (`Annotation`, `TextBox`, `Ink`: reading, writing, measuring text)
+- `piedf/about_dialog.py` – "About PieDF" window (`AboutDialog`)
+- `piedf/sealing.py` – digital seal without Qt (#70): personal certificate and DPAPI, existing signatures, flattening and certification signature with pyHanko, timestamp with urllib (`TSA_URL`), `run` process, hidden options `cli` / `verify_cli`; reading the seal (#71): fast check `docmdp_level`, `seal_status`, bar texts `describe`, `check` process; document signatures (#73): `signature_count`, `verify` (`SignatureInfo`), Windows roots `system_roots`, tab texts `signature_lines`; approval digital signature (#74): `sign`, `Appearance`, `sign_run`, diff rules `_diff_policy`
+- `piedf/locking.py` – "Save and Lock" and "Sign Digitally" on the GUI side: confirmation dialog with the timestamp, the "Sign with" drop-down and (signing) the certification with permission 2, seal name, `SealJob` / `SignJob` (seal and signing processes, #74), `SealCheckJob` (seal and signature verification process, #71, #73)
+- `piedf/certificates.py` – seal certificates without Qt (#75): list, import from .p12/.pfx, export of the personal seal, default, delete, key for pyHanko (`load_signer`)
+- `piedf/smartcard.py` – smart cards and tokens without Qt (#76): PKCS#11 libraries, scan of cards and certificates (`scan_run` process), `CardChoice`, `signer` for pyHanko, PIN errors
+- `piedf/smartcard_dialog.py` – smart card certificate and PIN (`CardDialog`, `ScanJob`, `ask_card`)
+- `piedf/certificates_dialog.py` – Tools › Certificates… (`CertificatesDialog`), import and export with password, "seal from another PC" question with [Import the Seal…] (`ask_foreign`)
+- `piedf/external.py` – `open_external`: confirmation and opening of external links in the browser (PDFs and About window)
+- `piedf/paths.py` – portable data folder and `settings.ini`
+- `piedf/i18n.py` – interface language (`tr`, `ntr`, `N_`, language choice); `piedf/locales/` – one JSON dictionary per language (`it.json`)
+- `piedf/data_import.py` – data of a previous version, without Qt: search, copy, signature import, exe version
+- `piedf/signatures.py` – signature store (`<data>/firme/*.png`, type in the `firma_` / `iniziali_` prefix) and image processing (transparent background, cropping)
+- `piedf/signature_dialog.py` – "Create Signature" dialog: Draw / Type / Image
+- `piedf/signature_manager.py` – "My Signatures" dialog: list, new, delete
+- `piedf/forms.py` – form field values (`FormValues`), Tab order, undo/redo commands
+- `piedf/fonts.py` – text box fonts without Qt: list of installed fonts (fsType, outlines; read by a separate process on request, `fonts.json` cache), MuPDF-like layout, appearance and subset of the embedded font, reading the embedded font back
+- `piedf/annotations.py` – editable annotations of the open document (`Annotations`): selection, undo/redo commands, height following the text, appearance drawn by MuPDF, stroke under the mouse, drawing colours and widths
+- `piedf/text_copy.py` – `CopyJob`: process reading the words of missing pages for text copy, with the thread reading its pipe
+- `piedf/text_selection.py` – text selection without Qt: reading order after /Rotate (`reading_order`), lines as displayed, point → position, rectangles to highlight, copied text (`PageText`, `selected_text`)
+- `piedf/ink.py` – stroke geometry without Qt: smoothing (`smooth_points`), simplification (`simplify`), distances
+- `piedf/placements.py` – signatures placed on the document (`Placement`, `Placements`), undo/redo commands, default size
+- `piedf/sidebar.py` – side panel (`Sidebar`): thumbnails of visible pages, current page, outline tree, Signatures tab only for signed PDFs
+- `piedf/signatures_panel.py` – Signatures tab (#73, `SignaturesPanel`): one card per signature, jump to the field, context menu, certificate details dialog
+- `piedf/search_bar.py` – search bar (`SearchBar`): delay, incremental results, text boxes, current result, "3 of 27", no-results / no-text messages
+- `piedf/positions.py` – reading position per file (`posizioni.json`, without Qt)
+- `piedf/printing.py` – printing: permissions, temporary file with signatures, layout on the sheet, options dialog, `PrintJob` (dedicated render process + thread painting on the `QPrinter`)
+- `piedf/page_ops.py` – building the reorganized PDF from a list of `PageRef` (without Qt, runs in a separate process: `run`)
+- `piedf/page_organizer.py` – "Organize Pages" window: thumbnail grid with drag and drop, undo/redo commands, insert/extract, `PageJob` (`page_ops` process with progress)
+- `piedf/writer.py` – writing signatures, filled fields and PieDF annotations into the PDF (`save_with_signatures`, `SaveError`), check for existing digital signatures
+- `piedf/assets/` – resources included in the exe: `piedf.svg` is the logo (vector source), `piedf.ico` the window and exe icon generated by `python tools/make_icon.py` (10 sizes, below 32 px without the signature). After changing the logo regenerate the ICO, never draw it by hand
+- `piedf.spec` – PyInstaller spec (onedir; `-- --onefile` for comparison), exclusions, icon, version information
+- `tools/make_icon.py` – `piedf/assets/piedf.ico` from the SVG logo (uses QtSvg, which stays excluded from the exe)
+- `tools/screenshots.py` – regenerates the README screenshots (`docs/img/`) on a sample contract, with a temporary data folder
+- `tools/build_exe.py` – runs PyInstaller, creates the zip and prints the sizes; `requirements-build.txt` – build only (PyInstaller)
+- `tests/` – `make_test_pdfs.py` generates test PDFs in `tests/out/` (ignored by git); `check_<area>.py` are the offscreen end-to-end checks (`check_viewer.py`, `check_signatures.py`, …): exit code 1 if something fails, Windows-only checks are skipped elsewhere (`check_exe.py` also needs the build in `dist/`); `check_docs.py` keeps `CLAUDE.md` short and its table complete; `run_all.py` generates the PDFs and runs all the checks (or only the named ones: `python tests/run_all.py pages forms`)
+- `.github/workflows/` – `build.yml` (checks and exe on Windows, "Build Windows" status), `release.yml` (release on `v*` tags); `.github/ISSUE_TEMPLATE/` – bug report and feature request forms
+- `docs/development.md` – environment, checks, building the exe, screenshots, translations, publishing a version
