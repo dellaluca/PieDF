@@ -1,6 +1,6 @@
 # Development
 
-Technical notes for whoever works on PieDF's code. The design decisions are in [CLAUDE.md](../CLAUDE.md).
+Technical notes for whoever works on PieDF's code. The design decisions are in [CLAUDE.md](../CLAUDE.md) (what always applies) and [docs/design/](design/) (one file for each part).
 
 ## Environment
 
